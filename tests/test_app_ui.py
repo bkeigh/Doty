@@ -1075,6 +1075,11 @@ def test_draft_hero_pool_filters_sorts_and_drag_and_drop(qapp, tmp_path):
     # Drag a slot back to the pool: it's emptied.
     _drop(pool, "Lion", origin=page.ally_slots[0])
     assert page.ally_inputs[0].text() == ""
+    # A filled slot has an × in its corner that empties it; an empty slot has none.
+    slot = page.enemy_slots[0]
+    assert not slot.clear_btn.isHidden() and page.ally_slots[0].clear_btn.isHidden()
+    slot.clear_btn.click()
+    assert page.enemy_inputs[0].text() == "" and slot.clear_btn.isHidden() and slot.portrait._empty
 
 
 def test_five_tabs_heroes_holds_draft_and_setup_opens_from_settings(qapp, tmp_path):

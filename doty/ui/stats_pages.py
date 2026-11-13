@@ -313,9 +313,41 @@ def follow_rank(box: QComboBox, ctl) -> None:
 # --------------------------------------------------------------------------- Draft
 
 
+class SlotClear(QPushButton):
+    """The × in a filled slot's top-left corner (the YOU badge has the right): a dark disc, red on hover."""
+
+    SIZE = 20
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setToolTip(tr("Clear"))
+        self.setAccessibleName(tr("Clear"))
+        self.setAttribute(Qt.WA_Hover)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        hot = self.underMouse()
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.RED) if hot else QColor(0, 0, 0, 190))
+        p.drawEllipse(r)
+        pen = QPen(QColor(theme.TEXT), 1.8)
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        c, d = r.center(), r.width() * 0.2
+        p.drawLine(QPointF(c.x() - d, c.y() - d), QPointF(c.x() + d, c.y() + d))
+        p.drawLine(QPointF(c.x() - d, c.y() + d), QPointF(c.x() + d, c.y() - d))
+        p.end()
+
+
 class DraftSlot(QWidget):
     """One pick: the hero's portrait with its name on it. Click to type a hero, or drop one here (from the
-    hero pool, a suggestion, or another slot to swap them); right-click to clear, or drag it back to the pool."""
+    hero pool, a suggestion, or another slot to swap them); the × in its corner (or a right-click) clears it,
+    or drag it back to the pool."""
 
     changed = Signal()
     dropped = Signal(object)  # a hero was dropped here (the page then takes it out of any other slot)
@@ -341,6 +373,10 @@ class DraftSlot(QWidget):
         self.box.editingFinished.connect(self._finish)
         self.box.installEventFilter(self)
         self._before = ""
+        self.clear_btn = SlotClear(self)
+        self.clear_btn.move(4, 4)
+        self.clear_btn.clicked.connect(self.clear)
+        self.clear_btn.hide()  # only on a filled slot
 
     def set_width(self, w: int) -> None:
         """Narrower on a narrow window (the five slots of a team keep one row)."""
@@ -386,10 +422,16 @@ class DraftSlot(QWidget):
             return True
         return super().eventFilter(obj, event)
 
-    def contextMenuEvent(self, event) -> None:  # noqa: N802
+    def clear(self) -> None:
+        """Empty this slot (the × in its corner, or a right-click)."""
+        self.box.hide()
         if self.box.text():
             self.box.clear()
             self.changed.emit()
+        self.clear_btn.hide()
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802
+        self.clear()
 
     # drag and drop ---------------------------------------------------------------------
     def dragEnterEvent(self, event) -> None:  # noqa: N802
@@ -427,6 +469,8 @@ class DraftSlot(QWidget):
         else:
             self.portrait.hero_id = None
             self.portrait.set_empty(f"“{text}”?" if text else "+  " + self.placeholder)
+        self.clear_btn.setVisible(bool(text))  # (a name Doty doesn't know can be cleared too)
+        self.clear_btn.raise_()
 
 
 class ModeSwitch(QWidget):
