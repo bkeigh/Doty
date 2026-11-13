@@ -584,6 +584,48 @@ class FeedItem(QFrame):
         self.meta.setVisible(bool(self.meta.text()))
 
 
+class FitScroll(QScrollArea):
+    """A column that is as tall as what it holds while there's room, and scrolls once there isn't, so a
+    window too short for everything never draws lines over each other. Add widgets to `body`."""
+
+    def __init__(self, min_height: int = 90) -> None:
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        self.min_height = min_height  # how short it may get before scrolling (never more than its contents)
+        inner = QWidget()
+        self.body = QVBoxLayout(inner)
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.setWidget(inner)
+        inner.installEventFilter(self)
+        self._width = 0
+
+    def _content_height(self) -> int:
+        lay = self.widget().layout()
+        width = self.viewport().width() or self.widget().width()
+        h = lay.heightForWidth(width) if lay.hasHeightForWidth() and width > 0 else -1
+        return h if h > 0 else self.widget().sizeHint().height()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(super().sizeHint().width(), self._content_height() + 2 * self.frameWidth())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(0, min(self.min_height, self._content_height() + 2 * self.frameWidth()))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if obj is self.widget() and event.type() == QEvent.LayoutRequest:
+            self.updateGeometry()  # the text changed: ask the page for the new height
+        return super().eventFilter(obj, event)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self.width() != self._width:  # narrower wraps taller (a change in height alone changes nothing)
+            self._width = self.width()
+            self.updateGeometry()
+
+
 class Feed(QScrollArea):
     """Everything Doty said, newest first; streaming entries update in place."""
 

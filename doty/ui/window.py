@@ -306,10 +306,11 @@ class MainWindow(QMainWindow):
             icon, color, spin, text = (("sync", theme.RED, False, "Couldn't start") if self.ctl.error else
                                        ("eye", theme.GREY, False, "Paused"))
         else:
+            # Gone quiet ("stale") is what Dota does in its main menu and when it closes: normal between
+            # games, so it reads as waiting, not as a fault. Doty picks the next game up on its own.
             icon, color, spin, text = {
                 "live": ("eye", theme.GREEN, False, "Coaching live"),
                 "menu": ("eye", theme.GREEN, False, "Connected to Dota"),
-                "stale": ("sync", theme.RED, False, "Dota not sending"),
             }.get(st["phase"], ("sync", theme.AMBER, True, "Waiting for Dota"))
         self.side_dot.set_status(icon, color, spin)
         self.side_dot.setToolTip(text)

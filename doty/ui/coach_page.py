@@ -30,7 +30,7 @@ from .pages import (COACH_PRESETS, KEYS_URL, coach_preset, pretty_key, pretty_mo
 from .stats_pages import PageStack
 from .theme import AMBER, BLUE, BRAND, GREEN, GREY, RED, Glyph
 from .visuals import HeroPortrait
-from .widgets import ArtBanner, Card, Dot, Feed, button, caps_font, fit_width, icon_label, label, set_button, set_icon_color
+from .widgets import ArtBanner, Card, Dot, Feed, FitScroll, button, caps_font, fit_width, icon_label, label, set_button, set_icon_color
 
 # Pages the Coach page can send you to (the window's page order), and Settings tabs.
 DRAFT, PROFILE, LEARN = 1, 3, 6  # (the window's page numbers)
@@ -826,12 +826,18 @@ class CoachPage(QWidget):
         self.recap_stats = label("", wrap=True)
         self.recap_stats.setTextFormat(Qt.RichText)
         self.recap_card.body.addWidget(self.recap_stats)
+        # The review below scrolls inside the card when the window is too short for all of it (a full review,
+        # the plan card and what Doty sees don't always fit); otherwise its lines would be drawn over each other.
+        self.recap_detail = FitScroll(min_height=96)
+        self.recap_detail.body.setSpacing(10)
+        self.recap_card.body.addWidget(self.recap_detail, 1)
+        detail = self.recap_detail.body
         # This game's focus (knowledge/focus.py): the number, the target, and the last few games.
         self.recap_practice = label("", wrap=True)
         self.recap_practice.setTextFormat(Qt.RichText)
         self.recap_practice.setStyleSheet("font-size: 10.5pt;")
         self.recap_practice.hide()
-        self.recap_card.body.addWidget(self.recap_practice)
+        detail.addWidget(self.recap_practice)
         # From the post-game review (review.py), most useful first: what to work on, each death with its likely
         # cause, your core items; then the moments Doty noticed.
         self.recap_focus_head = label("WHAT TO WORK ON", "eyebrow")
@@ -846,17 +852,18 @@ class CoachPage(QWidget):
         self.recap_deaths_head = label("YOUR DEATHS", "eyebrow")
         for part in (self.recap_focus, self.recap_items, self.recap_lines):
             part.setStyleSheet("font-size: 10.5pt;")
-        self.recap_card.body.addWidget(self.recap_focus_head)
-        self.recap_card.body.addWidget(self.recap_focus)
-        self.recap_card.body.addWidget(self.recap_deaths_head)
+        detail.addWidget(self.recap_focus_head)
+        detail.addWidget(self.recap_focus)
+        detail.addWidget(self.recap_deaths_head)
         self._clip_hooked = False  # (Get started's paste button follows the clipboard)
         self.recap_deaths = label("", wrap=True)
         self.recap_deaths.setTextFormat(Qt.RichText)
         self.recap_deaths.linkActivated.connect(self._ask_about_death)  # each death: "why?" asks the coach
         self.recap_deaths.setStyleSheet("font-size: 10.5pt;")
-        self.recap_card.body.addWidget(self.recap_deaths)
+        detail.addWidget(self.recap_deaths)
         for part in (self.recap_items_head, self.recap_items, self.recap_noticed_head, self.recap_lines):
-            self.recap_card.body.addWidget(part)
+            detail.addWidget(part)
+        detail.addStretch(1)
         self.recap_ask = button("Ask Doty about this game", "ghost", Glyph.CHAT,
                                 "The coach reads your review and answers out loud: what went wrong and what to try")
         self.recap_ask.clicked.connect(self._ask_about_game)
@@ -1167,6 +1174,7 @@ class CoachPage(QWidget):
         if len(deaths) > 6:
             rows.append(f'<div style="color:{theme.MUTED}">and {len(deaths) - 6} more</div>')
         self.recap_deaths.setText("".join(rows))
+        self.recap_detail.setVisible(bool(lines or practice or focus or pace or deaths))
         self.recap_ask.setVisible(rv is not None and self._coach_ok)
 
     @staticmethod
@@ -1360,11 +1368,13 @@ class CoachPage(QWidget):
         if entering_live:
             fade_in(self.game)
         # what Doty sees: always in a match (the demo says why there's no picture); otherwise once there's
-        # a picture of Dota, under whatever view fits the moment
+        # a picture of Dota, under whatever view fits the moment. After a game the recap has the room: the
+        # picture keeps to 16:9 and won't shrink, so beside a full review it left the review a sliver.
+        # It comes back when the recap is dismissed, and with the next game.
         self.screen.demo = running and ctl.demo_running
         if self.screen.demo and self.screen._pixmap is None:
             self.screen._placeholder(DEMO_TEXT)
-        show_screen = running and (live or (self.screen._pixmap is not None and
+        show_screen = running and (live or (self.screen._pixmap is not None and self.recap is None and
                                             self.left.currentIndex() != SETUP_VIEW))
         if show_screen and self.screen.isHidden():
             fade_in(self.screen)

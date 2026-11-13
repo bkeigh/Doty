@@ -1127,6 +1127,61 @@ def test_recap_shows_the_post_game_review(qapp, tmp_path, monkeypatch):
     assert page.review is None and page.recap_focus.isHidden()
 
 
+def test_a_full_recap_never_draws_its_lines_over_each_other(qapp, tmp_path, monkeypatch):
+    """A full review beside the rail used to be squeezed under its own minimum height, so its lines were
+    drawn on top of each other: the picture of Dota keeps to 16:9 and won't shrink. Now the picture steps
+    aside while the recap is up, and the review scrolls inside the card when even that isn't enough."""
+    import time as _time
+
+    from PySide6.QtGui import QColor, QImage
+
+    from doty import review as rv
+    from doty.ui.controller import Controller
+
+    ctl, win = make_window(qapp, tmp_path)
+    page = win.coach_page
+    page.screen.stop()  # frames come from the test, not the real screen
+    page.set_checks(_checks(True, True, True))
+    page.set_setup_progress(3, 3)
+    stale = status(phase="stale", clock=None, game=None, hero="")
+    monkeypatch.setattr(Controller, "running", property(lambda self: True))  # the rail shows, as in a real run
+    page.refresh(status(clock=1500, game=GAME))
+    line = {"source": "coach", "priority": 2, "category": "coach", "final": True, "latency_ms": None}
+    for i in range(5):
+        ctl.advice.emit({**line, "id": i + 1, "clock": f"{20 + i}:00",
+                         "text": "Smoke and gank top: their carry is alone with no buyback, then push the tower."})
+    page.refresh(status(phase="menu", post_game=True, win_team="radiant", clock=None, game=None, hero=""))
+    deaths = [rv.Death(clock=300 + 120 * i, causes=["low_hp_fight", "no_tp"],
+                       said=[{"clock": 290 + 120 * i, "text": "Back off, low HP", "source": "rules"}])
+              for i in range(5)]
+    review = rv.Review(match_id="1", hero_name="Juggernaut", deaths=deaths, saved_at=_time.time(),
+                       focus=["You died 4 times without a TP scroll: always carry one.",
+                              "Two deaths came deep on their side of the map: go there with your team."],
+                       item_pace=[("Battle Fury", 900, 840), ("Manta Style", 1300, 1250)])
+    monkeypatch.setattr(rv, "latest_review", lambda *a, **k: review)
+    page._attach_review()
+    monkeypatch.setattr(ctl, "status", lambda: stale)
+    frame = QImage(320, 180, QImage.Format_RGB32)
+    frame.fill(QColor("#335533"))
+    page.screen.set_active(True)
+    page.screen._on_frame(frame)
+    page.refresh(stale)
+    win.resize(1341, 952)
+    win.show()
+    pump(qapp, 0.6)
+    card = page.recap_card
+    assert not card.isHidden() and page.screen.isHidden()  # the recap has the room
+    assert card.height() >= card.minimumSizeHint().height()
+    assert page.recap_detail.height() >= 200  # most of the review in view, not a sliver
+    win.resize(1100, 640)  # too short for all of it: it scrolls, still never under the card's minimum
+    pump(qapp, 0.6)
+    assert page.recap_detail.verticalScrollBar().maximum() > 0
+    page._dismiss_recap()
+    page.refresh(stale)
+    assert not page.screen.isHidden()  # dismissed: the picture is back
+    win.close()
+
+
 def test_a_broken_settings_file_is_kept_and_reported_not_wiped(tmp_path):
     path = tmp_path / "doty.toml"
     path.write_text('[voice]\nkokoro_voice = "af_bella\n', encoding="utf-8")  # a missing quote
