@@ -49,6 +49,8 @@ OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a >
        "=": lambda a, b: a == b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
 _CLAUSE = re.compile(r"^(?P<var>[a-z_]+)\s*(?P<op><=|>=|==|!=|<|>|=)\s*(?P<val>-?\d+(?::\d{1,2})?)$")
 MAX_ACTIVE = 6
+MAX_PLAN = 4  # the match plan's calls, on top of MAX_ACTIVE (a live look's calls never push them out)
+PLAN_VALID_S = 1800  # a plan's calls: until the next revision replaces them (this is only a backstop)
 VALID_S = 360  # game seconds a prepared call stays armed
 MIN_GAP_S = 4.0  # wall seconds between two fired calls, so they never pile up
 MAX_WORDS = 16
@@ -118,6 +120,8 @@ class Trigger:
     clauses: tuple[Clause, ...]
     armed_clock: int = 0
     was_true: bool | None = None  # unknown until the first check
+    valid_s: int = VALID_S  # game seconds it stays armed
+    origin: str = ""  # "plan": armed by the match plan (coach/match_plan.py), kept until its next revision
 
     def late(self, clock: int) -> bool:
         """The call's words name a time on the clock, and every time they name is past its grace: a few seconds for
@@ -231,7 +235,13 @@ class TriggerBook:
         for t in triggers:
             self.active = [a for a in self.active if a.condition != t.condition]
             self.active.append(t)
-        self.active = self.active[-MAX_ACTIVE:]
+        plan = [a for a in self.active if a.origin == "plan"][-MAX_PLAN:]
+        rest = [a for a in self.active if a.origin != "plan"][-MAX_ACTIVE:]
+        self.active = [a for a in self.active if a in plan or a in rest]
+
+    def disarm(self, origin: str) -> None:
+        """Every call armed by `origin` (a new plan revision replaces the last one's)."""
+        self.active = [a for a in self.active if a.origin != origin]
 
     def clear(self) -> None:
         self.active.clear()
@@ -251,7 +261,7 @@ class TriggerBook:
         answers the "afford <item>" clauses (the coach passes Knowledge.cost_left against your gold)."""
         if not self.active or not snap.has_hero or snap.paused:
             return []
-        self.active = [t for t in self.active if snap.clock - t.armed_clock <= VALID_S]
+        self.active = [t for t in self.active if snap.clock - t.armed_clock <= t.valid_s]
         facts = facts_for(snap, store, extra)
         items = snap.all_item_names()
         ready = snap.ready_items()

@@ -78,7 +78,7 @@ announced in Turbo, because its time there isn't in a source Doty can cite.
 
 | # | What | Why | Effort |
 |---|---|---|---|
-| 1.1 | **A match plan the coach writes and keeps:** how this game is won, the goal for this phase, the next objective and when, the next item, the two biggest threats and the answer to each, your job in your role. The stronger model writes it at the horn, every few minutes and after big moments. The fast looks only check you against it and prepare instant calls | Finding 2. Gives every look a memory, and gives you one thing to hold on to | L |
+| 1.1 | **(Built 2026-11-13, `coach/match_plan.py`.) A match plan the coach writes and keeps:** how this game is won, the goal for this phase, the next objective and when, the next item, the two biggest threats and the answer to each, your job in your role. The stronger model writes it at the horn, every few minutes and after big moments. The fast looks only check you against it and prepare instant calls | Finding 2. Gives every look a memory, and gives you one thing to hold on to | L |
 | 1.2 | **Structured answers.** The AI fills in named fields instead of Doty parsing `SAY:` / `TRIGGER:` text | Removes a class of parsing faults (the AI once wrote the placeholder `item_name` literally) | M |
 | 1.3 | **Looks without a screenshot when the picture adds nothing,** with the picture kept for the moments it matters | Smaller requests answer sooner and cost less. To be measured, not assumed | M |
 | 1.4 | **More facts the coach already has access to:** the kill score (it's in the game data and unused), the game mode, the plan, and after 0.1 whatever else proves to arrive | The coach can't currently tell whether your team is winning | S |
@@ -89,7 +89,7 @@ announced in Turbo, because its time there isn't in a source Doty can cite.
 
 | # | What | Why | Effort |
 |---|---|---|---|
-| 2.1 | **A player record across your last 20 games,** per hero and per mode: deaths by phase, deaths without a TP scroll, deaths alone past the river, deaths within seconds of a warning, gold in your pocket when you died, save items ready and never pressed, item timings, last hits at 5 and 10 minutes | Most of this is already computed per game and then forgotten | M |
+| 2.1 | **(Built 2026-11-13 as "your games", `knowledge/games.py`.) A player record across your last 20 games,** per hero and per mode: deaths by phase, deaths without a TP scroll, deaths alone past the river, deaths within seconds of a warning, gold in your pocket when you died, save items ready and never pressed, item timings, last hits at 5 and 10 minutes | Most of this is already computed per game and then forgotten | M |
 | 2.2 | **One focus per game.** Doty picks your biggest leak, gives it a number ("never past the river without a TP: last game 4 times"), says it before the game, favours it during, and grades it after | The same method the bot used: one skill, one number | M |
 | 2.3 | **Follow-through.** For each call, did you do it, and what happened next? Shown in the recap ("you followed 5 of 8 calls; the 3 you didn't cost 2 deaths") | Finding 3. Also the raw material for Phase 3 | M |
 | 2.4 | **A richer review from the parsed match** (who killed you and with what, purchase times, fights) | "You died three times to Lion's Blink-Hex after he finished Blink at 9:40" beats "you died three times". Whether Turbo games can be parsed on request needs checking | M |

@@ -1293,5 +1293,20 @@
  "How much Doty talks": "Doty ne kadar konuşsun",
  "Less: only what matters most": "Daha az: sadece en önemlisi",
  "More": "Daha fazla",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Sesli olarak, uyarılar ve koç birlikte. Tehlike uyarıları ve sorduğun soruların cevapları her zaman söylenir; her şey akışta görünmeye devam eder."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Sesli olarak, uyarılar ve koç birlikte. Tehlike uyarıları ve sorduğun soruların cevapları her zaman söylenir; her şey akışta görünmeye devam eder.",
+ "At most {n} deaths by {time}": "{time} itibarıyla en fazla {n} ölüm",
+ "Doty writes the plan as the game starts.": "Doty planı oyun başlarken yazar.",
+ "Keep a match plan": "Maç planı tut",
+ "Level {n} by {time}": "{time} itibarıyla seviye {n}",
+ "NEXT": "SONRA",
+ "No deaths by {time}": "{time} itibarıyla ölüm yok",
+ "THE PLAN": "PLAN",
+ "{goal} until {until}": "{until} olana kadar {goal}",
+ "{item} by {time}": "{time} itibarıyla {item}",
+ "{n} last hits by {time}": "{time} itibarıyla {n} last hit",
+ "{what} at {time}": "{time} zamanında {what}",
+ "The plan: {made} of {total} milestones made.": "Plan: {total} kilometre taşından {made} tanesi tamam.",
+ "Remember your games": "Oyunlarını hatırla",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Bitirdiğin her oyunun kısa bir özeti (maç kimliği veya ad olmadan) bu bilgisayarda ve günde bir kez OpenDota'dan herkese açık maç geçmişin; böylece koç alışkanlıklarını bilir. Kayıtları sil bunu da kaldırır.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Bu oyunun nasıl kazanılacağı, şimdiki hedef ve birkaç kilometre taşı; başta ve oyun her değiştiğinde yazılır. Her bakış seni plana bağlı tutar. Oyun başına yaklaşık 10 sent."
 }

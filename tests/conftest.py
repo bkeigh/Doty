@@ -27,6 +27,11 @@ def _no_real_kokoro(tmp_path_factory):
     from doty.knowledge import focus
 
     focus.HISTORY_FILE = tmp_path_factory.mktemp("focus") / "focus.json"
+    # Nor your games (knowledge/games.py), and the app never fetches your match history from OpenDota.
+    from doty.knowledge import games
+
+    games.BOOK_FILE = tmp_path_factory.mktemp("games") / "games.json"
+    os.environ["DOTY_BACKFILL"] = "0"
 
 
 @pytest.fixture(autouse=True)

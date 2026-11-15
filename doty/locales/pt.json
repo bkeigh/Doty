@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Quanto o Doty fala",
  "Less: only what matters most": "Menos: só o que mais importa",
  "More": "Mais",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Em voz alta, alertas e coach juntos. Avisos de perigo e respostas ao que você pergunta são sempre ditos, e tudo continua aparecendo no feed."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Em voz alta, alertas e coach juntos. Avisos de perigo e respostas ao que você pergunta são sempre ditos, e tudo continua aparecendo no feed.",
+ "At most {n} deaths by {time}": "No máximo {n} mortes até {time}",
+ "Doty writes the plan as the game starts.": "Doty escreve o plano quando a partida começa.",
+ "Keep a match plan": "Manter um plano de partida",
+ "Level {n} by {time}": "Nível {n} até {time}",
+ "NEXT": "DEPOIS",
+ "No deaths by {time}": "Nenhuma morte até {time}",
+ "THE PLAN": "O PLANO",
+ "{goal} until {until}": "{goal} até {until}",
+ "{item} by {time}": "{item} até {time}",
+ "{n} last hits by {time}": "{n} last hits até {time}",
+ "{what} at {time}": "{what} às {time}",
+ "The plan: {made} of {total} milestones made.": "O plano: {made} de {total} marcos cumpridos.",
+ "Remember your games": "Lembrar suas partidas",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Um breve resumo de cada partida que você termina (sem ID da partida ou nome), neste PC, e seu histórico público do OpenDota uma vez por dia, para o coach conhecer seus hábitos. Excluir registros também apaga isso.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Como esta partida se ganha, o objetivo de agora e alguns marcos, escritos no início e sempre que a partida muda. Cada olhada te mantém nele. Cerca de 10 centavos por partida."
 }

@@ -140,6 +140,9 @@ class Controller(QObject):
 
     def delete_records(self) -> int:
         """Settings > Delete records: every match record on this PC, the one being written included."""
+        from ..knowledge import games
+
+        games.delete()  # (your games go with the records: the same switch of mind)
         if self.doty is not None:
             return self.doty.record.delete_all()
         from ..match_record import delete_records, record_folder

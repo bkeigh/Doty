@@ -1293,5 +1293,20 @@
  "How much Doty talks": "Gaano karami magsalita si Doty",
  "Less: only what matters most": "Mas kaunti: ang pinakamahalaga lang",
  "More": "Mas marami",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Malakas, ang mga alert at ang coach nang magkasama. Laging sinasabi ang mga babala sa panganib at ang mga sagot sa tanong mo, at nasa feed pa rin ang lahat."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Malakas, ang mga alert at ang coach nang magkasama. Laging sinasabi ang mga babala sa panganib at ang mga sagot sa tanong mo, at nasa feed pa rin ang lahat.",
+ "At most {n} deaths by {time}": "Hanggang {n} kamatayan bago mag-{time}",
+ "Doty writes the plan as the game starts.": "Isinusulat ni Doty ang plano pagsimula ng laro.",
+ "Keep a match plan": "Magtago ng plano sa laro",
+ "Level {n} by {time}": "Level {n} bago mag-{time}",
+ "NEXT": "SUSUNOD PA",
+ "No deaths by {time}": "Walang kamatayan bago mag-{time}",
+ "THE PLAN": "ANG PLANO",
+ "{goal} until {until}": "{goal} hanggang {until}",
+ "{item} by {time}": "{item} bago mag-{time}",
+ "{n} last hits by {time}": "{n} last hit bago mag-{time}",
+ "{what} at {time}": "{what} sa {time}",
+ "The plan: {made} of {total} milestones made.": "Ang plano: {made} sa {total} milestone ang naabot.",
+ "Remember your games": "Tandaan ang mga laro mo",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Maikling buod ng bawat larong natapos mo (walang match id o pangalan), sa PC na ito, at ang pampublikong match history mo mula sa OpenDota minsan sa isang araw, para alam ng coach ang mga gawi mo. Tinatanggal din ito ng Burahin ang mga record.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Paano mapapanalo ang larong ito, ang layunin ngayon at ilang milestone, isinusulat sa simula at tuwing nagbabago ang laro. Bawat tingin ay ibinabalik ka rito. Mga 10 sentimo bawat laro."
 }

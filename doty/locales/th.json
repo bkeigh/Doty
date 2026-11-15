@@ -1293,5 +1293,20 @@
  "How much Doty talks": "Doty พูดมากแค่ไหน",
  "Less: only what matters most": "น้อยลง: เฉพาะเรื่องที่สำคัญที่สุด",
  "More": "มากขึ้น",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "พูดออกเสียง ทั้งการแจ้งเตือนและโค้ชรวมกัน คำเตือนอันตรายและคำตอบที่คุณถามจะพูดเสมอ และทุกอย่างยังแสดงในฟีด"
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "พูดออกเสียง ทั้งการแจ้งเตือนและโค้ชรวมกัน คำเตือนอันตรายและคำตอบที่คุณถามจะพูดเสมอ และทุกอย่างยังแสดงในฟีด",
+ "At most {n} deaths by {time}": "ตายไม่เกิน {n} ครั้งภายใน {time}",
+ "Doty writes the plan as the game starts.": "Doty จะเขียนแผนเมื่อเกมเริ่ม",
+ "Keep a match plan": "มีแผนการแข่งขัน",
+ "Level {n} by {time}": "เลเวล {n} ภายใน {time}",
+ "NEXT": "ต่อไป",
+ "No deaths by {time}": "ไม่ตายเลยภายใน {time}",
+ "THE PLAN": "แผน",
+ "{goal} until {until}": "{goal} จนถึง {until}",
+ "{item} by {time}": "{item} ภายใน {time}",
+ "{n} last hits by {time}": "ลาสต์ฮิต {n} ภายใน {time}",
+ "{what} at {time}": "{what} ตอน {time}",
+ "The plan: {made} of {total} milestones made.": "แผน: ทำได้ {made} จาก {total} หมุดหมาย",
+ "Remember your games": "จำเกมของคุณ",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "สรุปสั้น ๆ ของทุกเกมที่คุณเล่นจบ (ไม่มี match id หรือชื่อ) เก็บไว้ในพีซีนี้ และประวัติแมตช์สาธารณะจาก OpenDota วันละครั้ง เพื่อให้โค้ชรู้นิสัยการเล่นของคุณ ลบบันทึกจะลบส่วนนี้ด้วย",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "วิธีชนะเกมนี้ เป้าหมายตอนนี้ และหมุดหมายไม่กี่ข้อ เขียนตอนเริ่มและทุกครั้งที่เกมเปลี่ยน ทุกครั้งที่ดูจะคอยให้คุณทำตามแผน ราว 10 เซนต์ต่อเกม"
 }

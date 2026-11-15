@@ -111,6 +111,12 @@ class Doty:
         tag_rules(self.engine)  # (each line says which rule made it: the session log, the record, the bench)
         # The post-game review: deaths and what led to them, item timings, farm pace, three things to work on.
         self.review = MatchRecorder(self.kb)
+        self.review.remember_games = cfg.record.games
+        if cfg.record.games:  # your games (knowledge/games.py), read by the coach for its profile of you
+            from .knowledge import games as gameslib
+
+            self.coach.games = gameslib.Book()
+        self._backfill_for = 0  # the account whose OpenDota history was last read into your games
         self.listen = VoiceInput(cfg.listen, self.bus, self.coach, self.voice,
                                  screenshot=self._screenshot if cfg.coach.use_screenshot else None,
                                  context_words=self._hero_words, transcriber=transcriber)
@@ -209,6 +215,7 @@ class Doty:
         # A normal game or Turbo (the game data doesn't say: knowledge/mode.py). The rules, the timers, the
         # coach and every timing the knowledge gives out follow it.
         self._learn_usual_mode(snap)
+        self._backfill_games(snap)
         self.kb.mode = game_mode.observe(snap, self.store, self.cfg.rules.game_mode, self._usual_mode)
         if self._usual_pending:  # (the start card holds its timings until the answer is in)
             self.store.memory["mode_pending"] = True
@@ -237,6 +244,28 @@ class Doty:
             self._each_second(snap)
 
     USUAL_RETRY_S = 180.0
+
+    def _backfill_games(self, snap) -> None:
+        """Once per account and run (and at most once a day, games.backfill): your public match history from OpenDota
+        into your games, off the game-data thread."""
+        if not self.running or not self.cfg.record.games or snap.is_demo or os.environ.get("DOTY_BACKFILL") == "0":
+            return
+        account = self._account_id(snap)
+        if not account or account == self._backfill_for:
+            return
+        self._backfill_for = account
+
+        def work() -> None:
+            from .knowledge import games as gameslib
+
+            try:
+                added = gameslib.backfill(self.stats, account)
+                if added:
+                    print(f"[doty] your games: {added} from your match history")
+            except Exception as exc:  # offline, rate-limited: the next run tries again
+                print(f"[doty] couldn't read your match history into your games: {exc!r}")
+
+        threading.Thread(target=work, name="doty-games-backfill", daemon=True).start()
 
     def _learn_usual_mode(self, snap) -> None:
         """Once per account: what you usually play, from your own recent matches on OpenDota (the same
@@ -565,6 +594,7 @@ class Doty:
         plan = self._shopping(snap)
         short = lambda item: (item or "").removeprefix("item_")  # noqa: E731  (the app's item keys have no prefix)
         return {
+            "plan": self.store.memory.get("match_plan"),  # the match plan (coach/match_plan.py), None until written
             "mode": mode.key,  # "normal" | "turbo", and why Doty thinks so
             "mode_source": mode.source,
             # What to buy, in order: the same list the strip, the rules and the coach go by (None: no item data yet).

@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Cuánto habla Doty",
  "Less: only what matters most": "Menos: solo lo más importante",
  "More": "Más",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "En voz alta, avisos y coach juntos. Los avisos de peligro y las respuestas a lo que preguntas siempre se dicen, y todo sigue apareciendo en el feed."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "En voz alta, avisos y coach juntos. Los avisos de peligro y las respuestas a lo que preguntas siempre se dicen, y todo sigue apareciendo en el feed.",
+ "At most {n} deaths by {time}": "Como mucho {n} muertes antes de {time}",
+ "Doty writes the plan as the game starts.": "Doty escribe el plan cuando empieza la partida.",
+ "Keep a match plan": "Llevar un plan de partida",
+ "Level {n} by {time}": "Nivel {n} antes de {time}",
+ "NEXT": "DESPUÉS",
+ "No deaths by {time}": "Sin muertes antes de {time}",
+ "THE PLAN": "EL PLAN",
+ "{goal} until {until}": "{goal} hasta {until}",
+ "{item} by {time}": "{item} antes de {time}",
+ "{n} last hits by {time}": "{n} last hits antes de {time}",
+ "{what} at {time}": "{what} a las {time}",
+ "The plan: {made} of {total} milestones made.": "El plan: {made} de {total} hitos cumplidos.",
+ "Remember your games": "Recordar tus partidas",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Un breve resumen de cada partida que terminas (sin ID de partida ni nombre), en este PC, y tu historial público de OpenDota una vez al día, para que el coach conozca tus hábitos. Borrar registros también lo elimina.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cómo se gana esta partida, el objetivo de ahora y unos hitos, escritos al empezar y cada vez que la partida cambia. Cada mirada te mantiene en él. Unos 10 céntimos por partida."
 }

@@ -29,8 +29,10 @@ from ..knowledge import build as buildlib
 from ..knowledge import mode as game_mode
 from ..lineup import Lineup, other
 from ..rules import own_way
+from ..rules.base import mmss
 from ..rules.economy import spendable
 from ..state import GameStateStore, Snapshot
+from . import match_plan as planlib
 from . import prompts
 from .backends import Backend, BackendError, ClaudeBackend, claude_request, make_backend
 
@@ -167,6 +169,8 @@ MOMENT_KEEP_S = 10.0
 # A routine look (no calm moment) is skipped when nothing that matters has changed since a look that had nothing
 # to say: the same answer would come back. At most this many in a row, so a look still comes every ~90 s.
 MAX_SKIPS = 2
+PLAN_MAX_TOKENS = 2500  # the match plan's JSON is ~300 tokens; the rest is room for a thinking model
+PLAN_STALE_S = 10.0  # a changed plan's line can wait this long to be heard: it's about minutes, not this second
 
 
 @dataclass
@@ -235,6 +239,14 @@ class Coach:
         self._feed_items: dict[str, list[int]] = {}  # item -> [quiet notes naming it, gold left on it then]
         self._noted: deque[int] = deque(maxlen=64)  # rule lines already noted (a held one comes again when said)
         self.rule_reason: Callable[[str], str] | None = None  # rule id -> its reason (speech.rule_reason)
+        # The match plan (match_plan.py): written by the main model in its own task, beside the live looks.
+        self.plan = planlib.Keeper()
+        self._plan_task: asyncio.Task | None = None
+        self._plan_lineup = False  # the lineup was complete when a plan was written
+        self._plan_rosh: int | None = None  # the Roshan kill the plan has heard about
+        # Your games (knowledge/games.py): the app sets a Book when "Remember your games" is on; None: no profile.
+        self.games = None
+        self._games_cache: tuple[tuple, str] | None = None
 
     # lifecycle ---------------------------------------------------------------
     async def start(self) -> None:
@@ -511,8 +523,10 @@ class Coach:
         if prev is not None and not (prev.has_hero and prev.in_game):
             prev = None  # (back from a disconnect: a menu update isn't "before" — it reads as level 0, no items)
         asking = self._inflight is not None and self._inflight[1] and not self._inflight[2].done()
+        self._keep_plan(snap)
         if (self._started_match != self._match_key(snap) and snap.clock < 120 and not asking
-                and (snap.clock >= START_LOOK_BY or self.store.memory.get("lineup_complete"))):
+                and (snap.clock >= START_LOOK_BY or (self.store.memory.get("lineup_complete")
+                                                     and not self._plan_pending()))):
             # (never while you're reading or hearing an answer: it would cut that answer off)
             self._started_match = self._match_key(snap)
             self._launch("start", visible=True)
@@ -588,9 +602,7 @@ class Coach:
         ahead. Claude only; it costs one cache write on the fast model (a fraction of a cent)."""
         if not isinstance(self.backend, ClaudeBackend) or self.cfg.speculative_interval_s <= 0:
             return
-        brief = prompts.match_brief(self.store.memory.get("lineup"), snap.team, snap.hero_name, self.kb,
-                                    self.store.memory.get("lineup_complete", False),
-                                    timing=self._plan_brief())
+        brief = self._brief(snap)
         content = ([{"type": "text", "text": brief, "cache_control": {"type": "ephemeral"}}] if brief else [])
         content.append({"type": "text", "text": "warmup"})
         asyncio.create_task(self.backend.prewarm(prompts.SYSTEM_PROMPT, content, "watch"))
@@ -843,6 +855,8 @@ class Coach:
             summary["coach_said_recently"] = list(self.said)
         if in_match and self.triggers.active:
             summary["armed_calls"] = self.triggers.describe()
+        if in_match and self.plan.plan is not None:
+            summary["match_plan"] = self.plan.plan.for_prompt(lambda m: self._progress(m, snap))
         if in_match:
             self._settings_into(summary, snap, asked=visible and kind in ("now", "question"))
         if moment:
@@ -851,9 +865,7 @@ class Coach:
             summary["screenshot"] = blind
         max_words = {"question": max(self.cfg.max_words, 40), "draft": 45,
                      "watch": min(self.cfg.max_words, WATCH_WORDS)}.get(kind, self.cfg.max_words)
-        brief = prompts.match_brief(self.store.memory.get("lineup"), snap.team, snap.hero_name, self.kb,
-                                    self.store.memory.get("lineup_complete", False),
-                                    timing=self._plan_brief()) if in_match else ""
+        brief = self._brief(snap) if in_match else ""
         content = prompts.user_content(kind, summary, max_words, shot, question, self.cfg.level, brief=brief,
                                        language=self.language, instructions=self.cfg.instructions)
 
@@ -1268,10 +1280,14 @@ class Coach:
         playing = set(tracker.confirmed("radiant")) | set(tracker.confirmed("dire"))
         return {h for h in self.kb.hero_mentions(text) if h not in playing}
 
-    def _arm_triggers(self, text: str, snap: Snapshot) -> None:
+    def _arm_triggers(self, text: str, snap: Snapshot, origin: str = "") -> list["triggerlib.Trigger"]:
         """Arm the coach's prepared calls, minus any that name heroes not in the game or odd items, or
-        whose has/no item isn't a real item (a wrong name would make "no ..." true forever)."""
-        fresh = [t for t in (self._real_items(t) for t in triggerlib.parse(text, snap.clock))
+        whose has/no item isn't a real item (a wrong name would make "no ..." true forever). `origin` "plan": the
+        match plan's, armed until its next revision. Returns what was armed."""
+        parsed = triggerlib.parse(text, snap.clock)
+        if origin == "plan":
+            parsed = [dataclasses.replace(t, origin="plan", valid_s=triggerlib.PLAN_VALID_S) for t in parsed]
+        fresh = [t for t in (self._real_items(t) for t in parsed)
                  if t is not None and not self._phantom_heroes(t.say) and not self._odd_items(t.say, snap)
                  and not self._foreign_spells(t.say) and not wrong_parts(self.kb, t.say) and not asks_player(t.say)
                  and not self._already_have(t.say, snap) and not self._unwanted(t.say, snap, t)]
@@ -1279,6 +1295,7 @@ class Coach:
             self.triggers.arm(fresh)
             if self.on_armed is not None:  # voiced now, in idle time, so the call plays the instant it fires
                 self.on_armed([t.say for t in fresh])
+        return fresh
 
     def _real_items(self, t: "triggerlib.Trigger") -> "triggerlib.Trigger | None":
         """A call's item clauses with Dota's real item keys ("battle_fury" -> item_bfury), or None if one
@@ -1313,6 +1330,7 @@ class Coach:
             if self.kb is not None:
                 self.kb.custom_plan.clear()  # last game's BUILD line isn't this game's plan
             self.triggers.clear()
+            self._drop_plan()
             self.cached = None
             self._last_spec_clock = None
             self._was_fighting = False
@@ -1566,6 +1584,263 @@ class Coach:
                 self.bus.publish(buildlib.note(self.kb, item, buildlib.SAID_SO))
         if known:
             buildlib.passed_on(self.store)
+
+    # the match plan (match_plan.py) ---------------------------------------------------------------------------
+    def _plan_on(self) -> bool:
+        """The plan is kept: the coach is on, the setting allows it, and looks aren't limited to the ask key."""
+        return (self.enabled and self.backend is not None and getattr(self.cfg, "match_plan", True)
+                and self.cfg.speculative_interval_s > 0)
+
+    def _plan_pending(self) -> bool:
+        """The match's first plan is being written (the opening look waits for it, until START_LOOK_BY)."""
+        return (self._plan_on() and self.plan.plan is None and self._plan_task is not None
+                and not self._plan_task.done())
+
+    def _drop_plan(self) -> None:
+        if self._plan_task is not None and not self._plan_task.done():
+            self._plan_task.cancel()
+        self._plan_task = None
+        self.plan.clear()
+        self._plan_lineup, self._plan_rosh = False, None
+
+    def _keep_plan(self, snap: Snapshot) -> None:
+        """Every in-match update: grade the plan's milestones, note what should change it, and start a revision
+        when one is due (one at a time, in its own task: it never cancels or waits on a live look)."""
+        if not self._plan_on() or snap.paused:
+            return
+        mem = self.store.memory
+        deaths = int(snap.player("deaths") or 0)
+        if self.plan.check(snap.all_item_names(), snap.level, int(snap.player("last_hits") or 0), deaths,
+                           snap.clock):
+            self._plan_to_memory()
+        if self.plan.plan is not None and mem.get("lineup_complete") and not self._plan_lineup:
+            self._plan_lineup = True
+            self.plan.ask("all ten heroes are known now")
+        rosh = mem.get("roshan_killed_clock")
+        if rosh is not None and rosh != self._plan_rosh:
+            self._plan_rosh = rosh
+            self.plan.ask(f"Roshan was killed at {mmss(rosh)}")
+        if self.store.just_died:
+            self.plan.ask(f"the player died at {mmss(snap.clock)}")
+            return  # (the death answer starts now; the plan is written after it)
+        if self._plan_task is not None and not self._plan_task.done():
+            return
+        if self.plan.plan is not None and self._inflight is not None and self._inflight[1] \
+                and not self._inflight[2].done():
+            return  # the player is reading or hearing an answer (after a death): the plan follows it
+        why = self.plan.due(snap.clock, game_mode.of(mem))
+        if not why:
+            return
+        self.plan.started(snap.clock)
+        self._plan_lineup = self._plan_lineup or bool(mem.get("lineup_complete"))
+        self._plan_task = asyncio.create_task(self._write_plan(why))
+
+    async def _write_plan(self, why: str) -> None:
+        snap = self.store.current
+        match_key = self._trigger_match
+        if snap is None or self.backend is None:
+            return
+        summary = prompts.state_summary(snap, self.store, self.kb, list(self.recent_alerts))
+        self._settings_into(summary, snap)
+        if self.plan.plan is not None:
+            summary["previous_plan"] = self.plan.plan.for_prompt(lambda m: self._progress(m, snap))
+        if self.said:
+            summary["coach_said_recently"] = list(self.said)
+        if self.triggers.active:
+            summary["armed_calls"] = self.triggers.describe()
+        brief = self._brief(snap)
+        # No screenshot: the plan is about the game, not this second of it (smaller, cheaper, sooner).
+        content = prompts.user_content("match_plan", summary, self.cfg.max_words, None, None, self.cfg.level,
+                                       brief=brief, language=self.language, instructions=self.cfg.instructions,
+                                       instruction=planlib.instruction(why))
+        text = ""
+        try:
+            async for chunk in self.backend.stream(prompts.SYSTEM_PROMPT, content, PLAN_MAX_TOKENS, "match_plan"):
+                text += chunk
+        except asyncio.CancelledError:
+            raise
+        except BackendError as exc:
+            self.plan.failures += 1
+            if exc.fatal:
+                self._disable(str(exc))
+            print(f"[doty] the match plan wasn't written: {exc}")
+            return
+        except Exception as exc:  # (a dropped connection: the next revision tries again)
+            self.plan.failures += 1
+            print(f"[doty] the match plan wasn't written: {exc!r}")
+            return
+        if match_key != self._trigger_match:
+            return  # a new match began meanwhile
+        now = self.store.current or snap
+        data = planlib.parse_reply(text)
+        plan = self._vet_plan(data, why, now) if data else None
+        if plan is None:
+            self.plan.failures += 1
+            print(f"[doty] the match plan came back unusable: {text[:160]!r}")
+            return
+        self.plan.failures = 0
+        self._adopt_plan(plan, now)
+        print(f"[doty] match plan #{plan.revision} ({why}): {plan.goal or plan.win}")
+
+    def _plan_text_ok(self, text: str, snap: Snapshot) -> bool:
+        """A plan field is kept only if every fact in it holds (heroes, spells, items owned or passed on)."""
+        return bool(text) and not (self._wrong_fact(text, snap) or self._unwanted(text, snap)
+                                   or self._already_have(text, snap) or self._odd_items(text, snap))
+
+    def _vet_plan(self, data: dict, why: str, snap: Snapshot) -> "planlib.Plan | None":
+        """The AI's plan, with every field, milestone, call and item checked against the game (None: nothing
+        usable in it)."""
+        def text(key: str, words: int = planlib.FIELD_WORDS) -> str:
+            t = planlib.cut(data.get(key), words)
+            return t if self._plan_text_ok(t, snap) else ""
+
+        prev = self.plan.plan
+        plan = planlib.Plan(revision=self.plan.revisions, written_at=snap.clock, why=why, win=text("win"),
+                            goal=text("goal"), until=text("until", 8), next=text("next"),
+                            next_at=planlib.clock_of(data.get("next_at")))
+        if plan.next_at is not None and plan.next_at <= snap.clock:
+            plan.next_at = None
+        threats = data.get("threats") if isinstance(data.get("threats"), list) else []
+        plan.threats = [t for t in (planlib.cut(x) for x in threats) if self._plan_text_ok(t, snap)]
+        plan.threats = plan.threats[:planlib.MAX_THREATS]
+        # Milestones: the grammar's, reachable, not already made, never an item the player won't buy. One the last
+        # revision had and the game hasn't settled is carried over as it is; a settled one isn't set again.
+        owned, lh, deaths = snap.all_item_names(), int(snap.player("last_hits") or 0), int(snap.player("deaths") or 0)
+        settled = {m.label for m in (prev.milestones if prev else []) if m.state != "open"}
+        carried = {m.label: m for m in (prev.open_milestones() if prev else [])}
+        raws = data.get("milestones") if isinstance(data.get("milestones"), list) else []
+        for raw in raws[:planlib.MAX_MILESTONES * 2]:
+            m = planlib.parse_milestone(raw, snap.clock, self._item_key, self._item_label)
+            if m is None or m.label in settled or any(m.label == k.label for k in plan.milestones):
+                continue
+            if m.kind == "item" and (m.var in owned or m.var in own_way.never_items(self.cfg)
+                                     or (self.kb is not None and m.var in self.kb.skipped)
+                                     or self._odd_items(m.label, snap)):
+                continue
+            if (m.kind == "level" and m.value <= snap.level or m.kind == "last_hits" and m.value <= lh
+                    or m.kind == "deaths" and m.value < deaths):
+                continue
+            plan.milestones.append(carried.get(m.label, m))
+            if len(plan.milestones) >= planlib.MAX_MILESTONES:
+                break
+        calls = data.get("calls") if isinstance(data.get("calls"), list) else []
+        plan.calls = [c.strip() for c in calls if isinstance(c, str) and "=>" in c][:planlib.MAX_CALLS]
+        build = data.get("build") if isinstance(data.get("build"), list) else []
+        plan.build = [k for k in (self._item_key(b) for b in build if isinstance(b, str)) if k and k not in owned][:4]
+        say = text("say", planlib.SAY_WORDS)
+        plan.say = "" if not say or self._held_back(say, snap) else say
+        plan.changed = bool(data.get("changed", True)) and (
+            prev is None or (plan.win, plan.goal, plan.next) != (prev.win, prev.goal, prev.next))
+        if not (plan.win or plan.goal or plan.next or plan.milestones):
+            return None
+        return plan
+
+    def _adopt_plan(self, plan: "planlib.Plan", snap: Snapshot) -> None:
+        """Make a vetted revision the plan: its calls replace the last one's, its build feeds Doty's item plan, and
+        a revision that changes the plan says one line (through the speech gate); any other shows in the feed."""
+        prev = self.plan.plan
+        self.triggers.disarm("plan")
+        armed = self._arm_triggers("\n".join(f"TRIGGER: {c}" for c in plan.calls), snap, origin="plan")
+        plan.calls = [f"{t.condition} => {t.say}" for t in armed]
+        if plan.build and not self._off("items"):
+            self._apply_build("BUILD: " + ", ".join(plan.build), snap)
+        self.plan.adopt(plan)
+        self._plan_to_memory()
+        say = plan.say if prev is not None and plan.changed else ""
+        if say and self.cfg.speak_up != "never" and not self._repeats(say):
+            adv = Advice(say, Priority.NORMAL, "coach", source="coach", key="plan",
+                         why=f"The match plan changed: {plan.why}.", stale_s=PLAN_STALE_S, hold_s=TIP_HOLD_S,
+                         recheck=lambda: not self._wrong_fact(say, self.store.current))
+            self.bus.publish(adv)
+            if adv.speak:
+                self._tip_heard(say)
+            return
+        line = plan.goal or plan.win
+        if line and plan.changed:
+            note = Advice(f"Plan: {line}", Priority.INFO, "watching", source="coach", key="plan", speak=False,
+                          overlay=False)
+            if not self._feed_has(note.text):
+                self.bus.publish(note)
+
+    def _plan_to_memory(self) -> None:
+        """The plan where the app, the review and the record read it."""
+        if self.plan.plan is not None:
+            self.store.memory["match_plan"] = self.plan.plan.to_dict()
+        self.store.memory["match_plan_summary"] = self.plan.summary()
+
+    def _progress(self, m: "planlib.Milestone", snap: Snapshot | None) -> str:
+        """How far along an open milestone is, from the game data."""
+        if snap is None:
+            return ""
+        if m.kind == "item":
+            if self.kb is None or not self.kb.items or m.var not in self.kb.items:
+                return ""
+            left = self.kb.cost_left(m.var, snap.item_list()) - spendable(snap, game_mode.of(self.store.memory))
+            return "affordable now" if left <= 0 else f"{left:,} gold to go"
+        if m.kind == "last_hits":
+            return f"{int(snap.player('last_hits') or 0)} so far"
+        if m.kind == "level":
+            return f"level {snap.level} now"
+        return f"{int(snap.player('deaths') or 0)} so far"
+
+    def _item_key(self, name: str) -> str | None:
+        """An item named in the plan ("silver edge", "item_silver_edge", "Silver Edge") as Dota's key, or None."""
+        raw = name.strip().lower()
+        key = re.sub(r"[^a-z0-9_]", "", raw.replace(" ", "_").replace("-", "_"))
+        key = key if key.startswith("item_") else f"item_{key}"
+        if self.kb is None or not self.kb.items:
+            return key if re.fullmatch(r"item_[a-z0-9_]+", key) else None
+        if key in self.kb.items:
+            return key
+        found = self.kb.item_mentions(raw.removeprefix("item_").replace("_", " ").title())
+        return next(iter(found)) if len(found) == 1 else None
+
+    def _item_label(self, key: str) -> str:
+        return self.kb.item_name(key) if self.kb is not None else key.removeprefix("item_").replace("_", " ").title()
+
+    def _brief(self, snap: Snapshot) -> str:
+        """The match brief (the same on every look until the lineup or your role changes, so it's cached), with
+        "Your games" after it when Doty keeps them."""
+        brief = prompts.match_brief(self.store.memory.get("lineup"), snap.team, snap.hero_name, self.kb,
+                                    self.store.memory.get("lineup_complete", False), timing=self._plan_brief())
+        mine = self._your_games(snap)
+        return "\n\n".join(part for part in (brief, mine) if part)
+
+    def _your_games(self, snap: Snapshot) -> str:
+        """This player's history for this game (knowledge/games.profile_text): their record on this hero and against
+        these enemies, and their costliest habits. Worked out again only when something it depends on changes."""
+        if self.games is None or not snap.has_hero:
+            return ""
+        from ..knowledge import focus as focuslib
+        from ..knowledge import games as gameslib
+
+        mem = self.store.memory
+        mode = game_mode.of(mem).key
+        role = focuslib.role_group(mem.get("role"))
+        enemies: list[int] = []
+        tracker = mem.get("lineup_votes")
+        team = (snap.team or "").lower()
+        if tracker is not None and self.kb is not None and team in ("radiant", "dire"):
+            enemies = [int((self.kb.heroes.get(n) or {}).get("id") or 0)
+                       for n in tracker.confirmed("dire" if team == "radiant" else "radiant")]
+            enemies = [e for e in enemies if e]
+        try:
+            played = self.games.games()
+        except Exception as exc:  # a damaged file: coach without it
+            print(f"[doty] couldn't read your games: {exc!r}")
+            return ""
+        sig = (self._trigger_match, mode, role, tuple(enemies), snap.hero_id, len(played), id(played))
+        if self._games_cache is not None and self._games_cache[0] == sig:
+            return self._games_cache[1]
+        names = {int(v.get("id") or 0): k for k, v in (self.kb.heroes.items() if self.kb is not None else [])}
+
+        def name(hero_id: int) -> str:
+            npc = names.get(hero_id)
+            return self.kb.hero_name(npc) if npc and self.kb is not None else f"hero {hero_id}"
+
+        text = gameslib.profile_text(played, mode, snap.hero_id, role, enemies, name)
+        self._games_cache = (sig, text)
+        return text
 
     def _plan_brief(self) -> str:
         """The game plan for the match brief (which lineup the long game favours), with what Turbo changes

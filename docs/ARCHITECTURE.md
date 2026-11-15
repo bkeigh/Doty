@@ -471,6 +471,50 @@ Same rule as the twelfth: code supplies the facts, the AI the judgement.
   missed, the last few games) and "How Doty did", from `bench.records.last_game_summary` on the latest match
   record, worked out off the screen's thread.
 
+## The match plan and your games (the fourteenth pass)
+
+Same rule: code supplies the facts and the memory, the AI the judgement.
+
+- **The match plan** (`coach/match_plan.py`, `Coach._keep_plan`). The main model writes a plan for the whole match
+  in its own task beside the live looks (it never cancels one, and a live look never cancels it): how this game is
+  won, the goal for now and until when, the next objective and its time, the two threats that matter, 2-4
+  milestones, up to four prepared calls and the next items. The answer is JSON (`INSTRUCTION`), parsed by
+  `parse_reply`; there is no screenshot in the request.
+  - *When:* as the game loads (pre-game), or when Doty joins mid-game; then when the lineup becomes complete, after
+    a death (once the death answer is done), when Roshan falls, when a milestone is made or missed, and every
+    6 game minutes otherwise (3 in Turbo). Never two within 90 game seconds (`MIN_GAP_S`), at most 8 a match (each about 1-3 US cents on Sonnet 5.5), and
+    not after three unusable answers in a row. The opening look waits for the first plan while the lineup is
+    known, until `START_LOOK_BY`, so the plan it says out loud is that one.
+  - *Milestones* are a fixed grammar (`parse_milestone`): `item_x by m:ss`, `level N by m:ss`, `last_hits N by
+    m:ss`, `deaths N by m:ss` (at most N in the whole game). Doty grades them on every update (`Keeper.check`:
+    open, done, missed), and each one settled is a reason for the next revision. One already made or impossible,
+    an item owned, passed on or never bought on this hero, or one due in under 20 s or over 20 minutes is dropped.
+  - *Vetting* (`Coach._vet_plan`): every text field goes through the same fact checks as a live tip
+    (`_wrong_fact`, passed-on and owned items, items the hero's players don't buy); a field that fails is left
+    out, and an answer with nothing left is unusable. Calls go through `_arm_triggers` with `origin="plan"`:
+    armed until the next revision (`triggers.PLAN_VALID_S`, `TriggerBook.disarm`), four on top of the live looks'
+    six. The build goes through `_apply_build`, so the player's own build still leads.
+  - *Said:* the first plan only shows in the feed (the opening look says it). A revision that changes the plan
+    (`changed`, and a different win, goal or next objective) says its `say` line at NORMAL priority through the
+    speech gate, with "why?" answered by the reason for the revision; any other shows as a quiet feed line.
+  - *Read by every look* as `match_plan` in the state (`Plan.for_prompt`, milestones with progress: gold to go,
+    last hits so far), and by the next revision as `previous_plan`. Match memory holds it for the app (`match_plan`,
+    the Coach page's plan card, `ui/live.PlanPanel`) and the review (`match_plan_summary` -> `Review.plan`, shown in
+    the recap as "The plan: 2 of 3 milestones made").
+  - `CoachConfig.match_plan` (Settings > AI coach > "Keep a match plan", on by default); off as well when looks
+    are limited to the ask key (`speculative_interval_s` 0).
+- **Your games** (`knowledge/games.py`). `%LOCALAPPDATA%\Doty\games.json` keeps one short summary per game, the
+  last 2,000: `MatchRecorder._remember` adds each game Doty watched to its end (`entry_from_review`, with deaths and
+  their causes, items, the enemies' hero ids, the focus and the plan's milestones), and `Doty._backfill_games` reads
+  the player's public history once a day (`backfill`: one `/players/{id}/matches?limit=500&significant=0` request,
+  Turbo included). A game is keyed by a salted hash of its match id, so the two sources don't double-count it and
+  no id is stored. `habits` works out each habit per game over the last 10 games against the ones before (death
+  causes only from games Doty watched from the start; Turbo and normal never mixed), and `profile_text` gives the
+  coach a few lines: the recent record, this hero, these enemies, the costliest habits and their trend. The coach
+  appends it to the match brief (`Coach._brief`), so it is cached with it and recomputed only when the mode, role,
+  lineup or the file changes (`games.Book`). `RecordConfig.games` (Settings > Advanced > "Remember your games"),
+  and "Delete records" removes the file.
+
 ## Game mode: normal or Turbo (the tenth pass, `knowledge/mode.py`)
 
 Dota's game data has no game-mode field, so `mode.observe(snap, store, setting, usually)` decides on every

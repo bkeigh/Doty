@@ -64,6 +64,10 @@ speak_up = "important"
 # a minute are said and the gaps between them; danger calls and answers you asked for are always said, and
 # everything still shows in the feed. `speak_up` is what a look offers; this decides what is heard.
 talk = ""
+# The match plan (Settings > AI coach): the main model writes how this game is won, the goal for now, the next
+# objective and a few milestones Doty checks, at the start and whenever the game changes; every live look holds
+# you to it. Up to 8 requests a game, about 1-3 US cents each on Sonnet 5.5. false: each look starts fresh.
+match_plan = true
 # Without game data (launch option not set), keep coaching from screenshots while
 # Dota is the active window.
 screen_only = true

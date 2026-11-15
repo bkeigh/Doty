@@ -109,7 +109,7 @@ def test_the_coach_replays_with_recorded_answers_and_its_vetting_runs():
     ]
     backend = ScriptedBackend(answers)
     match = Replay(KB, backend=backend).run(scripted_payloads(end_clock=800))[0]
-    kinds = [k for k, _clock in backend.requests]
+    kinds = [k for k, _clock in backend.requests if k != "match_plan"]  # (no recorded plan: it isn't kept)
     assert kinds[0] == "start" and "death" in kinds and "watch" in kinds
     coach = [x for x in match.lines if x.source == "coach"]
     texts = [x.text for x in coach]

@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Ile mówi Doty",
  "Less: only what matters most": "Mniej: tylko to, co najważniejsze",
  "More": "Więcej",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Na głos, alerty i coach razem. Ostrzeżenia o zagrożeniu i odpowiedzi na twoje pytania są zawsze mówione, a wszystko nadal widać w feedzie."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Na głos, alerty i coach razem. Ostrzeżenia o zagrożeniu i odpowiedzi na twoje pytania są zawsze mówione, a wszystko nadal widać w feedzie.",
+ "At most {n} deaths by {time}": "Najwyżej {n} śmierci do {time}",
+ "Doty writes the plan as the game starts.": "Doty pisze plan na starcie gry.",
+ "Keep a match plan": "Prowadź plan meczu",
+ "Level {n} by {time}": "Poziom {n} do {time}",
+ "NEXT": "POTEM",
+ "No deaths by {time}": "Bez śmierci do {time}",
+ "THE PLAN": "PLAN",
+ "{goal} until {until}": "{goal} do {until}",
+ "{item} by {time}": "{item} do {time}",
+ "{n} last hits by {time}": "{n} last hitów do {time}",
+ "{what} at {time}": "{what} o {time}",
+ "The plan: {made} of {total} milestones made.": "Plan: osiągnięto {made} z {total} kamieni milowych.",
+ "Remember your games": "Zapamiętuj swoje gry",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Krótkie podsumowanie każdej ukończonej gry (bez ID meczu i nazwy) na tym PC oraz raz dziennie twoja publiczna historia meczów z OpenDota, żeby trener znał twoje nawyki. Usuń zapisy usuwa też to.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Jak wygrać tę grę, cel na teraz i kilka kamieni milowych, spisane na starcie i za każdym razem, gdy gra się zmienia. Każde spojrzenie pilnuje, byś trzymał się planu. Około 10 centów za grę."
 }

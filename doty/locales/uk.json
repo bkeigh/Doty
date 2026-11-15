@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Скільки говорить Doty",
  "Less: only what matters most": "Менше: лише найважливіше",
  "More": "Більше",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Уголос, сповіщення й коуч разом. Попередження про небезпеку й відповіді на твої запитання звучать завжди, а все інше й далі видно в стрічці."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Уголос, сповіщення й коуч разом. Попередження про небезпеку й відповіді на твої запитання звучать завжди, а все інше й далі видно в стрічці.",
+ "At most {n} deaths by {time}": "Не більше {n} смертей до {time}",
+ "Doty writes the plan as the game starts.": "Doty пише план на початку гри.",
+ "Keep a match plan": "Вести план матчу",
+ "Level {n} by {time}": "Рівень {n} до {time}",
+ "NEXT": "ПОТІМ",
+ "No deaths by {time}": "Без смертей до {time}",
+ "THE PLAN": "ПЛАН",
+ "{goal} until {until}": "{goal} до {until}",
+ "{item} by {time}": "{item} до {time}",
+ "{n} last hits by {time}": "{n} ластхітів до {time}",
+ "{what} at {time}": "{what} о {time}",
+ "The plan: {made} of {total} milestones made.": "План: виконано {made} з {total} контрольних точок.",
+ "Remember your games": "Пам'ятати твої ігри",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Короткий підсумок кожної завершеної гри (без ID матчу чи імені) на цьому ПК і раз на день твоя публічна історія матчів з OpenDota, щоб тренер знав твої звички. «Видалити записи» видаляє і це.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Як виграти цю гру, ціль на зараз і кілька контрольних точок: пишеться на початку і щоразу, коли гра змінюється. Кожен погляд тримає тебе в межах плану. Близько 10 центів за гру."
 }

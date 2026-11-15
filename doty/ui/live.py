@@ -16,7 +16,7 @@ from ..rules.base import mmss
 from . import theme
 from .motion import CountLabel
 from .visuals import HeroPortrait, ItemIcon
-from .widgets import Card, Tag, caps_font, label
+from .widgets import Card, Tag, caps_font, icon_label, label, set_icon_color
 
 FRAME_WIDTH = 960  # live-view frames are scaled to this width before display
 FRAME_EVERY_S = 0.4
@@ -690,6 +690,105 @@ class TimersPanel(Card):
             bar.setVisible(i == 0 and t["in_s"] <= 60)
             bar.set(t["in_s"] / 60)
         self.empty.setVisible(not timers)
+
+
+class PlanPanel(Card):
+    """The match plan (coach/match_plan.py): how this game is won, the goal for now, the next objective, and the
+    milestones Doty checks against the game, ticked off or crossed out as they're settled."""
+
+    ROWS = 4
+    # (Segoe MDL2 Assets, as every icon in the app: CheckMark, Cancel, CircleRing)
+    MARKS = {"done": (theme.Glyph.CHECK, theme.GREEN), "missed": ("", theme.RED),
+             "open": ("", theme.MUTED)}
+
+    def __init__(self) -> None:
+        super().__init__(margins=(16, 12, 16, 12), spacing=6, accent=theme.BRAND)
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        head.addWidget(label("THE PLAN", "section"))
+        head.addStretch(1)
+        self.when = label("", "faint")
+        head.addWidget(self.when)
+        self.body.addLayout(head)
+        self.win = label("", wrap=True)
+        self.win.setStyleSheet(f"color: {theme.BRAND_BRIGHT}; font-size: 10.5pt; font-weight: 600;")
+        self.body.addWidget(self.win)
+        self.now_row, self.now = self._line("NOW")
+        self.next_row, self.next = self._line("NEXT")
+        self.rows: list[tuple[QWidget, QLabel, QLabel]] = []
+        for _ in range(self.ROWS):
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 1, 0, 1)
+            h.setSpacing(8)
+            mark = icon_label("", 11)
+            text = label("", wrap=True)
+            h.addWidget(mark, 0, Qt.AlignTop)
+            h.addWidget(text, 1)
+            self.body.addWidget(row)
+            self.rows.append((row, mark, text))
+        self.empty = label("Doty writes the plan as the game starts.", "faint", wrap=True)
+        self.body.addWidget(self.empty)
+
+    def _line(self, title: str) -> tuple[QWidget, QLabel]:
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(8)
+        tag = label(title, "section")
+        tag.setFixedWidth(40)
+        text = label("", wrap=True)
+        text.setStyleSheet("font-size: 10.5pt;")
+        h.addWidget(tag, 0, Qt.AlignTop)
+        h.addWidget(text, 1)
+        self.body.addWidget(row)
+        return row, text
+
+    @staticmethod
+    def milestone_text(m: dict) -> str:
+        """A milestone in the app's language (item names stay as Dota writes them)."""
+        by = mmss(int(m.get("by") or 0))
+        kind, n = m.get("kind", ""), int(m.get("value") or 0)
+        if kind == "level":
+            return tr("Level {n} by {time}", n=n, time=by)
+        if kind == "last_hits":
+            return tr("{n} last hits by {time}", n=n, time=by)
+        if kind == "deaths":
+            return tr("No deaths by {time}", time=by) if n == 0 else tr("At most {n} deaths by {time}", n=n, time=by)
+        item = str(m.get("label") or "").rsplit(" by ", 1)[0]
+        return tr("{item} by {time}", item=item, time=by)
+
+    def set(self, plan: dict | None) -> None:
+        plan = plan or {}
+        has = bool(plan.get("win") or plan.get("goal") or plan.get("next") or plan.get("milestones"))
+        self.empty.setVisible(not has)
+        self.when.setText(mmss(int(plan.get("written_at") or 0)) if has else "")
+        self.win.setVisible(bool(plan.get("win")))
+        self.win.setText(plan.get("win") or "")
+        goal = plan.get("goal") or ""
+        if goal and plan.get("until"):
+            goal = tr("{goal} until {until}", goal=goal, until=plan["until"])
+        self.now_row.setVisible(bool(goal))
+        self.now.setText(goal)
+        nxt = plan.get("next") or ""
+        if nxt and plan.get("next_at") is not None:
+            nxt = tr("{what} at {time}", what=nxt, time=mmss(int(plan["next_at"])))
+        self.next_row.setVisible(bool(nxt))
+        self.next.setText(nxt)
+        ms = [m for m in plan.get("milestones") or [] if isinstance(m, dict)]
+        for i, (row, mark, text) in enumerate(self.rows):
+            row.setVisible(i < len(ms))
+            if i >= len(ms):
+                continue
+            m = ms[i]
+            symbol, color = self.MARKS.get(m.get("state", "open"), self.MARKS["open"])
+            mark.setText(symbol)
+            set_icon_color(mark, color)
+            text.setText(self.milestone_text(m))
+            done = m.get("state") == "done"
+            text.setStyleSheet(f"font-size: 10pt; color: {theme.MUTED if m.get('state') != 'open' else theme.TEXT};"
+                               + (" text-decoration: line-through;" if m.get("state") == "missed" else "")
+                               + (f" color: {theme.GREEN};" if done else ""))
 
 
 class _ItemLine(QWidget):

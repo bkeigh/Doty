@@ -23,7 +23,7 @@ from ..i18n import tr
 from ..rules.base import mmss
 from . import theme
 from .controller import Controller
-from .live import DEMO_TEXT, BuildPanel, GamePanel, ScreenView, TimersPanel
+from .live import DEMO_TEXT, BuildPanel, GamePanel, PlanPanel, ScreenView, TimersPanel
 from .motion import fade_in
 from .pages import (COACH_PRESETS, KEYS_URL, coach_preset, pretty_key, pretty_model, preset_cost, save_claude_key,
                     short_mic, windows_voice_name)
@@ -476,6 +476,8 @@ class CoachPage(QWidget):
         rail = QVBoxLayout(self.rail)
         rail.setContentsMargins(0, 0, 0, 0)
         rail.setSpacing(12)
+        self.plan = PlanPanel()  # the match plan, above what's next and what to buy
+        rail.addWidget(self.plan)
         self.timers = TimersPanel()
         self.build = BuildPanel(stats_service)
         self.build.on_skip = ctl.skip_item  # "not this game" on an item: it leaves this match's build
@@ -838,6 +840,11 @@ class CoachPage(QWidget):
         self.recap_practice.setStyleSheet("font-size: 10.5pt;")
         self.recap_practice.hide()
         detail.addWidget(self.recap_practice)
+        self.recap_plan = label("", wrap=True)  # how the match plan went: its milestones, made or missed
+        self.recap_plan.setTextFormat(Qt.RichText)
+        self.recap_plan.setStyleSheet("font-size: 10.5pt;")
+        self.recap_plan.hide()
+        detail.addWidget(self.recap_plan)
         # From the post-game review (review.py), most useful first: what to work on, each death with its likely
         # cause, your core items; then the moments Doty noticed.
         self.recap_focus_head = label("WHAT TO WORK ON", "eyebrow")
@@ -1068,6 +1075,21 @@ class CoachPage(QWidget):
             pass
 
     @staticmethod
+    def plan_html(plan: dict) -> str:
+        """"The plan: 2 of 3 milestones made." and each milestone, ticked, crossed or still open ('' with none)."""
+        ms = [m for m in plan.get("milestones") or [] if isinstance(m, dict) and m.get("kind")]
+        if not ms:
+            return ""
+        made = sum(m.get("state") == "done" for m in ms)
+        rows = []
+        for m in ms:
+            symbol, color = PlanPanel.MARKS.get(m.get("state", "open"), PlanPanel.MARKS["open"])
+            rows.append(f'<span style="font-family:&quot;{theme.ICON_FONT}&quot;; color:{color}">{symbol}</span>&nbsp;'
+                        f'{_html(PlanPanel.milestone_text(m))}')
+        head = tr("The plan: {made} of {total} milestones made.", made=made, total=len(ms))
+        return f"{head}<br>{'&nbsp;&nbsp; '.join(rows)}"
+
+    @staticmethod
     def practice_html(p: dict) -> str:
         """"Focus: Last hits at 10:00 — 38 (target 45). Last five: 29, 31, 30, 36, 38." with the number green when
         hit, amber when missed."""
@@ -1143,6 +1165,10 @@ class CoachPage(QWidget):
         practice = getattr(rv, "practice", None) if rv is not None else None
         self.recap_practice.setVisible(bool(practice))
         self.recap_practice.setText(self.practice_html(practice) if practice else "")
+        plan = getattr(rv, "plan", None) if rv is not None else None
+        plan_html = self.plan_html(plan) if plan else ""
+        self.recap_plan.setVisible(bool(plan_html))
+        self.recap_plan.setText(plan_html)
         if rv is None:
             self.recap_coach.hide()
         focus = rv.focus if rv is not None else []
@@ -1174,7 +1200,7 @@ class CoachPage(QWidget):
         if len(deaths) > 6:
             rows.append(f'<div style="color:{theme.MUTED}">and {len(deaths) - 6} more</div>')
         self.recap_deaths.setText("".join(rows))
-        self.recap_detail.setVisible(bool(lines or practice or focus or pace or deaths))
+        self.recap_detail.setVisible(bool(lines or practice or plan_html or focus or pace or deaths))
         self.recap_ask.setVisible(rv is not None and self._coach_ok)
 
     @staticmethod
@@ -1387,11 +1413,14 @@ class CoachPage(QWidget):
         self.actions.setVisible(running)
         self.timers.setVisible(live)
         self.build.setVisible(live)
+        g_plan = (st.get("game") or {}).get("plan") if live else None
+        self.plan.setVisible(live and bool(g_plan))  # (no plan: the setting is off, or none written yet)
         self.game.set(st.get("game") if live else None)
         if live:
             g = st.get("game") or {}
             self.build.set(g)
             self.timers.set(g.get("timers") or [])
+            self.plan.set(g.get("plan"))
         self.power.setVisible(not running)
 
         if not running:

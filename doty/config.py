@@ -116,6 +116,10 @@ class CoachConfig:
     # the gaps between them; danger calls and answers you asked for are always said. (`speak_up` above is what a
     # live look offers: the Coach page's presets set it; this decides what is actually heard.)
     talk: str = ""
+    # The match plan (coach/match_plan.py): the main model writes how this game is won, the goal for now, the next
+    # objective and a few milestones Doty checks, at the start and when the game changes (up to 8 requests a game,
+    # about 1-3 US cents each on Sonnet 5.5); every live look holds you to it. Off: each look starts fresh.
+    match_plan: bool = True
     max_words: int = 28
     use_screenshot: bool = True
     screenshot_width: int = 1280
@@ -278,6 +282,9 @@ class RecordConfig:
     keep_matches: int = 30
     keep_mb: int = 200
     folder: str = ""  # "" = RECORD_DIR
+    # Your games (knowledge/games.py): a short summary of every game you finish (no match id, account or name), and
+    # your public match history from OpenDota once a day, so the coach knows your habits. Kept with "Delete records".
+    games: bool = True
 
 
 @dataclass

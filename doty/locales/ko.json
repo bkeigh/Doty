@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Doty가 말하는 양",
  "Less: only what matters most": "적게: 가장 중요한 것만",
  "More": "많이",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "소리로 말하는 양, 알림과 코치를 합쳐서. 위험 경고와 내가 물어본 것의 답은 항상 말하고, 모든 것은 피드에도 계속 표시돼요."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "소리로 말하는 양, 알림과 코치를 합쳐서. 위험 경고와 내가 물어본 것의 답은 항상 말하고, 모든 것은 피드에도 계속 표시돼요.",
+ "At most {n} deaths by {time}": "{time}까지 데스 {n}회 이하",
+ "Doty writes the plan as the game starts.": "게임이 시작되면 Doty가 플랜을 씁니다.",
+ "Keep a match plan": "매치 플랜 유지",
+ "Level {n} by {time}": "{time}까지 레벨 {n}",
+ "NEXT": "그다음",
+ "No deaths by {time}": "{time}까지 데스 없음",
+ "THE PLAN": "플랜",
+ "{goal} until {until}": "{until}까지 {goal}",
+ "{item} by {time}": "{time}까지 {item}",
+ "{n} last hits by {time}": "{time}까지 막타 {n}",
+ "{what} at {time}": "{time}에 {what}",
+ "The plan: {made} of {total} milestones made.": "플랜: 마일스톤 {total}개 중 {made}개 달성.",
+ "Remember your games": "내 게임 기억하기",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "끝낸 게임마다 짧은 요약(매치 ID나 이름 없음)을 이 PC에 저장하고, 하루 한 번 OpenDota에서 공개 매치 기록을 읽어 코치가 당신의 습관을 알게 합니다. 기록 삭제를 누르면 이것도 지워집니다.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "이 게임을 이기는 방법, 지금의 목표, 몇 가지 마일스톤을 시작할 때와 게임이 바뀔 때마다 씁니다. 매번 확인할 때 플랜을 지키게 합니다. 게임당 약 10센트."
 }

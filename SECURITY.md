@@ -41,10 +41,11 @@ Doty has no key of its own and the installer contains none. The AI coach uses **
 
 | Goes to | What | When |
 |---|---|---|
-| The AI you chose (Anthropic, OpenAI, Google, OpenRouter; or nobody, with a local Ollama model) | A screenshot of the game, a summary of the game state (with public statistics about your hero, what the enemy heroes' spells do, and this game's practice focus and its target), your question, and your instructions to the coach if you wrote any | When the coach looks, and when you ask. "Why?" about a coach tip that Doty can't explain from its own data also asks the AI. Saving your instructions in Settings also sends them once, to turn them into settings |
+| The AI you chose (Anthropic, OpenAI, Google, OpenRouter; or nobody, with a local Ollama model) | A screenshot of the game, a summary of the game state (with public statistics about your hero, what the enemy heroes' spells do, this game's practice focus and its target, and this game's match plan), your question, and your instructions to the coach if you wrote any. With "Remember your games" on, also a few lines about your own past games: how many you won lately, your record on this hero and against the heroes in this game, and your commonest ways of dying per game (no match id, account id or name) | When the coach looks, and when you ask. The match plan is written by a request of its own (the same summary, no screenshot) at the start and a handful of times a game; Settings > AI coach > "Keep a match plan" turns it off. "Why?" about a coach tip that Doty can't explain from its own data also asks the AI. Saving your instructions in Settings also sends them once, to turn them into settings |
 | ElevenLabs | The words Doty is about to say | Only if you set an ElevenLabs key |
 | OpenDota | Requests for public hero statistics (about heroes, never players) | Start-up, the Heroes pages, and the background study (below) |
 | OpenDota | Your own account id, to read your public profile and recent matches (`/players/<id>` and `/players/<id>/recentMatches`). The id comes from your own game data, or you type it in | The Profile page. And, while Game mode is Automatic (Settings > Alerts > Game mode, the default), a request for your recent matches when Doty is coaching and first sees your account in the game data, to tell whether you usually play Turbo: once per account each time Doty starts (a copy less than five minutes old is used instead), asked again every 3 minutes only if OpenDota had no answer. Never for the demo. Set Game mode to Normal or Turbo and it isn't made |
+| OpenDota | Your own account id, to read your public match history (`/players/<id>/matches`, up to your last 500 games) into "Your games" (below) | With "Remember your games" on (Settings > Advanced, the default): once per account each time Doty starts, and at most once a day. Never for the demo |
 | Valve's Dota 2 website (`www.dota2.com`) | Requests for the list of patches and their patch notes | Start-up, and the background study |
 | Valve's image servers | Requests for hero and item pictures | When a page shows them |
 | GitHub | Downloads of the public hero, item and ability tables; a request for the latest release | Start-up and the background study; and when you ask Doty to check for updates |
@@ -71,6 +72,15 @@ Your voice is transcribed on your PC. Nothing else is sent anywhere.
   topic was the game's focus, and each topic's number and target (last hits at 10:00, deaths without a TP
   scroll, and so on). No account, match id or name. Nothing sends it anywhere; it isn't removed by "Delete
   records", so delete the file yourself to start the history again.
+- Your games: `%LOCALAPPDATA%\Doty\games.json` (on unless you turn off Settings > Advanced > "Remember your games").
+  A short summary of each game, the last 2,000 kept: from each game Doty watched to its end (not the demo), when it
+  was played, normal or Turbo, your hero and role, won or lost, its length, K/D/A, last hits at 10:00, GPM and XPM,
+  each death's game time and causes (no TP scroll, deep on their side, soon after a warning, holding unspent gold,
+  staying in a lost fight), your big items and when, the enemy heroes, and how the practice focus and the match
+  plan went; from your public OpenDota history (above), the same first few numbers for the games Doty didn't
+  watch. No match id, account id or name: a game is known by a salted hash of its match id, and the salt is only
+  in that file. The coach reads it to describe your habits to the AI (above); nothing else sends it anywhere.
+  "Delete records" removes it.
 - Downloaded tables, statistics and the hero cards the study builds: `%LOCALAPPDATA%\Doty\cache`.
 - A ChatGPT sign-in, if you use one: `%LOCALAPPDATA%\Doty\auth\chatgpt.json`.
 - A record of each match (on unless you turn it off): `%LOCALAPPDATA%\Doty\records`. See below.

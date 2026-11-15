@@ -1293,5 +1293,20 @@
  "How much Doty talks": "Seberapa banyak Doty bicara",
  "Less: only what matters most": "Lebih sedikit: hanya yang paling penting",
  "More": "Lebih banyak",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Dengan suara, peringatan dan coach bersama. Peringatan bahaya dan jawaban atas pertanyaanmu selalu diucapkan, dan semuanya tetap tampil di feed."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Dengan suara, peringatan dan coach bersama. Peringatan bahaya dan jawaban atas pertanyaanmu selalu diucapkan, dan semuanya tetap tampil di feed.",
+ "At most {n} deaths by {time}": "Paling banyak {n} kematian sebelum {time}",
+ "Doty writes the plan as the game starts.": "Doty menulis rencana saat game dimulai.",
+ "Keep a match plan": "Simpan rencana pertandingan",
+ "Level {n} by {time}": "Level {n} sebelum {time}",
+ "NEXT": "LALU",
+ "No deaths by {time}": "Tanpa kematian sebelum {time}",
+ "THE PLAN": "RENCANA",
+ "{goal} until {until}": "{goal} sampai {until}",
+ "{item} by {time}": "{item} sebelum {time}",
+ "{n} last hits by {time}": "{n} last hit sebelum {time}",
+ "{what} at {time}": "{what} pada {time}",
+ "The plan: {made} of {total} milestones made.": "Rencana: {made} dari {total} target tercapai.",
+ "Remember your games": "Ingat game-gamemu",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Ringkasan singkat setiap game yang kamu selesaikan (tanpa ID match atau nama), di PC ini, dan riwayat match publikmu dari OpenDota sekali sehari, agar coach tahu kebiasaanmu. Hapus rekaman juga menghapusnya.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cara memenangkan game ini, tujuan saat ini, dan beberapa target, ditulis di awal dan setiap kali game berubah. Setiap tinjauan menjagamu tetap pada rencana. Sekitar 10 sen per game."
 }

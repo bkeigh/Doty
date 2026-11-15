@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Doty 说多少",
  "Less: only what matters most": "少一些：只说最重要的",
  "More": "多一些",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "出声播报的总量，提醒和教练合计。危险警告和你提问的回答总会说出，所有内容仍会显示在动态中。"
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "出声播报的总量，提醒和教练合计。危险警告和你提问的回答总会说出，所有内容仍会显示在动态中。",
+ "At most {n} deaths by {time}": "{time} 前最多死亡 {n} 次",
+ "Doty writes the plan as the game starts.": "比赛开始时 Doty 会写下计划。",
+ "Keep a match plan": "保留比赛计划",
+ "Level {n} by {time}": "{time} 前达到 {n} 级",
+ "NEXT": "下一步",
+ "No deaths by {time}": "{time} 前不死",
+ "THE PLAN": "计划",
+ "{goal} until {until}": "{goal}，直到{until}",
+ "{item} by {time}": "{time} 前做出{item}",
+ "{n} last hits by {time}": "{time} 前补刀 {n}",
+ "{what} at {time}": "{time} {what}",
+ "The plan: {made} of {total} milestones made.": "计划：{total} 个里程碑完成了 {made} 个。",
+ "Remember your games": "记住你的比赛",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "每局打完的比赛的简短摘要（不含比赛 ID 或名字）保存在这台电脑上，并每天从 OpenDota 读取一次你的公开比赛记录，让教练了解你的习惯。“删除记录”也会删除它。",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "这局怎么赢、现在的目标和几个里程碑，开局时写下，局势变化时更新。每次观察都会让你按计划走。每局约 10 美分。"
 }

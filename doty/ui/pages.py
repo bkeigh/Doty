@@ -2284,6 +2284,9 @@ class SettingsPage(QWidget):
                                                      ("", "Same as the main model")])),
             row(SG.EYE, "Let the coach see your screen", "Sends the Dota window with each look. Off: game data only.",
                 self._switch(d.coach, "use_screenshot")),
+            row(SG.STAR, "Keep a match plan", "How this game is won, the goal for now and a few milestones, written "
+                "at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.",
+                self._switch(d.coach, "match_plan")),
         ]), follows=True)
         card.add(SettingsGroup("About you", [
             row(SG.CAP, "Your experience", "New: the basics out loud, plain words. Top: short calls, fewer "
@@ -2522,6 +2525,9 @@ class SettingsPage(QWidget):
                 self._switch(d.overlay, "show_latency")),
             row(SG.CHART, "Keep a record of each match", self._record_hint(d), self._record_row(d),
                 [("record", "enabled")]),
+            row(SG.STAR, "Remember your games", "A short summary of each game you finish (no match id or name), on "
+                "this PC, and your public match history from OpenDota once a day, so the coach knows your habits. "
+                "Delete records removes it too.", self._switch(d.record, "games")),
             row(SG.VIDEO, "Capture matches", self._capture_hint(), self._capture_row(d), [("capture", "enabled")]),
         ]))
 

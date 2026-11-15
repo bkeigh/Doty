@@ -367,6 +367,29 @@ Details in `ARCHITECTURE.md` ("What is heard, the enemy, and one thing to practi
 - **The recap shows "How Doty did"**: the bench's verdict on the last match record, in plain sentences.
 - Tests: `tests/test_speech.py`, `tests/test_threats.py`, `tests/test_focus.py`.
 
+## Built in the fourteenth pass (the match plan, and your games; 2026-11-13)
+
+Details in `ARCHITECTURE.md` ("The match plan and your games"). This is `NEXT_PLAN.md` 1.1 and 2.1.
+
+- **A match plan the coach writes and keeps** (`coach/match_plan.py`): how this game is won, the goal for now, the
+  next objective, the two threats, and 2-4 milestones in a grammar Doty checks against the game ("Silver Edge by
+  14:00", "level 12 by 15:00", "90 last hits by 14:00", "at most 1 death by 12:00"). Written by the main model as
+  the game loads and again when the game changes (the lineup, a death, Roshan, a milestone made or missed, every
+  6 minutes; 3 in Turbo). Its prepared calls stay armed until the next revision. Every live look is given it and
+  holds you to it; a revision that changes it says one line. Shown on the Coach page ("THE PLAN") and in the
+  recap. Settings > AI coach > "Keep a match plan". Cost: up to 8 main-model requests a game without a
+  screenshot, about 1-3 cents each on Sonnet 5.5 from the price table, so about 10 cents a game on top of today's
+  5-11 (not yet measured on a real game).
+- **Your games** (`knowledge/games.py`): a summary of every game you finish, and your public OpenDota history
+  (up to 500 games, once a day), kept on this PC without ids. Habits per game with their trend, and a few lines
+  for the coach about this hero, these enemies and how you usually die. Settings > Advanced > "Remember your
+  games"; "Delete records" removes it.
+- Tests: `tests/test_match_plan.py`, `tests/test_your_games.py`.
+
+Not yet: a real game with the plan on (whether the milestones the model picks are well judged, and its cost);
+the Profile page showing your habits; follow-through (`NEXT_PLAN.md` 2.3: did you do what each call said, and
+what happened next), which would let "your games" learn which advice works for you.
+
 ## Linux (partly done, November 2026: built and tested on Windows, not yet run on a Linux desktop)
 
 Doty runs from source on Linux, with every Windows code path left as it was (`sys.platform` checks;

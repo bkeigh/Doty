@@ -1293,5 +1293,20 @@
  "How much Doty talks": "Wie viel Doty redet",
  "Less: only what matters most": "Weniger: nur das Wichtigste",
  "More": "Mehr",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Laut gesagt, Hinweise und Coach zusammen. Gefahrenrufe und Antworten auf deine Fragen kommen immer, und alles steht weiter im Feed."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Laut gesagt, Hinweise und Coach zusammen. Gefahrenrufe und Antworten auf deine Fragen kommen immer, und alles steht weiter im Feed.",
+ "At most {n} deaths by {time}": "Höchstens {n} Tode bis {time}",
+ "Doty writes the plan as the game starts.": "Doty schreibt den Plan, wenn das Spiel beginnt.",
+ "Keep a match plan": "Einen Matchplan führen",
+ "Level {n} by {time}": "Level {n} bis {time}",
+ "NEXT": "DANACH",
+ "No deaths by {time}": "Keine Tode bis {time}",
+ "THE PLAN": "DER PLAN",
+ "{goal} until {until}": "{goal} bis {until}",
+ "{item} by {time}": "{item} bis {time}",
+ "{n} last hits by {time}": "{n} Last Hits bis {time}",
+ "{what} at {time}": "{what} um {time}",
+ "The plan: {made} of {total} milestones made.": "Der Plan: {made} von {total} Meilensteinen geschafft.",
+ "Remember your games": "Deine Spiele merken",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Eine kurze Zusammenfassung jedes beendeten Spiels (ohne Match-ID oder Namen) auf diesem PC und einmal täglich deine öffentliche Spielhistorie von OpenDota, damit der Coach deine Gewohnheiten kennt. Aufzeichnungen löschen entfernt sie ebenfalls.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Wie dieses Spiel gewonnen wird, das Ziel für jetzt und ein paar Meilensteine – zu Beginn geschrieben und immer, wenn sich das Spiel ändert. Jeder Blick hält dich daran. Etwa 10 Cent pro Spiel."
 }

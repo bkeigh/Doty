@@ -15,6 +15,7 @@ class FakeAnthropic:
         self.chunk_s = chunk_s
         self.requests: list[dict] = []
         self.headers: list[dict] = []
+        self.reply_for = None  # (request body) -> the reply for it, when one reply doesn't fit every request
 
     def app(self) -> web.Application:
         app = web.Application()
@@ -50,7 +51,8 @@ class FakeAnthropic:
         await send("content_block_start", {"type": "content_block_start", "index": 0,
                                            "content_block": {"type": "text", "text": ""}})
         await asyncio.sleep(self.ttft_s)
-        words = self.reply.split(" ")
+        reply = self.reply_for(body) if self.reply_for is not None else self.reply
+        words = reply.split(" ")
         for i, word in enumerate(words):
             piece = word if i == len(words) - 1 else word + " "
             await send("content_block_delta", {"type": "content_block_delta", "index": 0,

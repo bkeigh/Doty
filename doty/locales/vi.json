@@ -1293,5 +1293,20 @@
  "How much Doty talks": "Doty nói nhiều đến đâu",
  "Less: only what matters most": "Ít hơn: chỉ điều quan trọng nhất",
  "More": "Nhiều hơn",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Nói thành tiếng, cả cảnh báo lẫn huấn luyện viên. Cảnh báo nguy hiểm và câu trả lời cho điều bạn hỏi luôn được nói, và mọi thứ vẫn hiện trong bảng tin."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "Nói thành tiếng, cả cảnh báo lẫn huấn luyện viên. Cảnh báo nguy hiểm và câu trả lời cho điều bạn hỏi luôn được nói, và mọi thứ vẫn hiện trong bảng tin.",
+ "At most {n} deaths by {time}": "Chết tối đa {n} lần trước {time}",
+ "Doty writes the plan as the game starts.": "Doty viết kế hoạch khi trận bắt đầu.",
+ "Keep a match plan": "Giữ kế hoạch trận đấu",
+ "Level {n} by {time}": "Cấp {n} trước {time}",
+ "NEXT": "TIẾP THEO",
+ "No deaths by {time}": "Không chết trước {time}",
+ "THE PLAN": "KẾ HOẠCH",
+ "{goal} until {until}": "{goal} cho đến {until}",
+ "{item} by {time}": "{item} trước {time}",
+ "{n} last hits by {time}": "{n} last hit trước {time}",
+ "{what} at {time}": "{what} lúc {time}",
+ "The plan: {made} of {total} milestones made.": "Kế hoạch: đạt {made} trên {total} cột mốc.",
+ "Remember your games": "Ghi nhớ các trận của bạn",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Bản tóm tắt ngắn mỗi trận bạn chơi xong (không có ID trận hay tên) trên máy này, và lịch sử trận công khai từ OpenDota mỗi ngày một lần, để HLV biết thói quen của bạn. Xóa bản ghi cũng xóa phần này.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cách thắng trận này, mục tiêu lúc này và vài cột mốc, viết lúc bắt đầu và mỗi khi trận đấu thay đổi. Mỗi lần xem đều giữ bạn theo kế hoạch. Khoảng 10 xu mỗi trận."
 }

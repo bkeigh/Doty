@@ -82,7 +82,8 @@ Timers, alerts, draft and heroes work with no AI at all. For the talking coach, 
 
 **Claude** (default) · **ChatGPT plan** · **Gemini** or **OpenRouter** free tiers · a **local model** with Ollama
 
-On Claude, a 40-minute game costs roughly **5 to 11 cents**.
+On Claude, a 40-minute game costs roughly **5 to 11 cents**, plus about 10 cents for the match plan
+(Settings > AI coach > "Keep a match plan" turns it off).
 
 ---
 

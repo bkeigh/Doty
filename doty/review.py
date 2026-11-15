@@ -128,6 +128,10 @@ class Review:
     # This game's focus (knowledge/focus.py) and how it went: {"key", "title", "value", "target", "hit", "trend",
     # "source", "item_name"}; {} when there was none.
     practice: dict[str, Any] = field(default_factory=dict)
+    # The match plan (coach/match_plan.py) as the game ended: {"revisions", "win", "milestones": [{"kind", "var",
+    # "value", "by", "label", "state", "at"}]}, each milestone once with how it ended; {} when there was none.
+    plan: dict[str, Any] = field(default_factory=dict)
+    enemies: list[int] = field(default_factory=list)  # the enemy heroes' ids, once Doty knew all five (else [])
     deaths: list[Death] = field(default_factory=list)
     lh_per_min_10: float | None = None
     benchmark_lh_per_min: float | None = None  # the hero's median over whole games (OpenDota)
@@ -351,6 +355,8 @@ class MatchRecorder:
         self._point_clock: int | None = None  # the last clock counted
         self._role: Any = None
         self._focus: dict[str, Any] = {}  # store.memory["focus_plan"]: this game's focus, set at the horn
+        self._plan: dict[str, Any] = {}  # store.memory["match_plan_summary"]: the match plan and its milestones
+        self._enemies: list[int] = []  # the enemy heroes' ids, from the confirmed lineup
         self._minutes: list[dict[str, int]] = []
         self._deaths: list[Death] = []
 
@@ -420,6 +426,11 @@ class MatchRecorder:
             plan = store.memory.get("focus_plan")
             if isinstance(plan, dict):
                 self._focus = plan
+            match_plan = store.memory.get("match_plan_summary")
+            if isinstance(match_plan, dict) and match_plan.get("revisions"):
+                self._plan = match_plan
+            if not self._enemies:
+                self._enemies = self._enemy_ids(store, snap)
         self._note_end(snap)
 
     def _unspent(self, snap: Snapshot) -> int | None:
@@ -587,7 +598,32 @@ class MatchRecorder:
             self._grade_focus(review)  # (a match cut short isn't graded: its numbers aren't the game's)
         self.last_review = review
         self.last_path = self._save(review)
+        if ended and self.remember_games:
+            self._remember(review)
         return review
+
+    remember_games = True  # RecordConfig.games: add each finished game to your games (knowledge/games.py)
+    games_book: Path | None = None  # (tests point it elsewhere; None = games.BOOK_FILE)
+
+    def _remember(self, review: Review) -> None:
+        from .knowledge import games
+
+        try:
+            entry = games.entry_from_review(review)
+            if entry is not None:
+                games.add([entry], self.games_book, [review.match_id or None])
+        except Exception as exc:  # the review must never fail on this
+            print(f"[doty] couldn't add this game to your games: {exc!r}")
+
+    def _enemy_ids(self, store: GameStateStore, snap: Snapshot) -> list[int]:
+        """The five enemies' hero ids once the lineup is confirmed ([] until then, or without hero data)."""
+        tracker = store.memory.get("lineup_votes")
+        team = (snap.team or "").lower()
+        if tracker is None or not getattr(tracker, "complete", False) or team not in ("radiant", "dire")                 or self.kb is None:
+            return []
+        ids = [int((self.kb.heroes.get(npc) or {}).get("id") or 0)
+               for npc in tracker.confirmed("dire" if team == "radiant" else "radiant")]
+        return [i for i in ids if i]
 
     focus_history: Path | None = None  # (tests point it elsewhere; None = focus.HISTORY_FILE)
 
@@ -641,6 +677,8 @@ class MatchRecorder:
             purchases=list(self._purchases),
             unspent_point_s=self._unspent_s,
             role=focus_lib.role_group(self._role),
+            plan={**self._plan, "milestones": [dict(m) for m in self._plan.get("milestones") or []]},
+            enemies=list(self._enemies),
             deaths=list(self._deaths),
             minutes=list(self._minutes),
             saved_at=time.time(),

@@ -69,6 +69,8 @@ Reading the state JSON:
 - Only name heroes who are in this game. Never mention a hero just because it is common or a usual counter.
 - "your_matchups" is this hero's public win rate against each enemy (OpenDota).
 - "unspent_skill_points": the player has this many ability points to spend right now. Without it, they have none: don't tell them to level a skill or pick a talent, whatever the screenshot seems to show (Doty counts it from the game data; a screenshot misleads). Past level 16, "talent_tiers_not_picked" says a talent tier is still open; only then may you mention a talent.
+- "Your games" (at the end of the match brief, when there) is this player's own history, kept by Doty: their recent record, their record on this hero and against heroes in this game, and their costliest habits per game with whether each is getting better or worse. Use it to decide what to watch for and warn about (a player who keeps dying deep on the enemy's side hears that before they walk there); never present it as a fact about this game, and don't recite numbers from it unless they make the point.
+- "match_plan" is this game's plan, which you wrote earlier with more time to think: how the game is won, the goal for now (and until when), the next objective, the threats, and milestones Doty checks against the game ("done", "missed" or "open", with how far along). Hold the player to it: a tip moves them toward the goal or the next objective, or warns them off what would break the plan. Don't recite the plan back; the player can see it. When the game no longer fits the plan (a milestone missed, a lost fight), coach what's best now: Doty writes a new plan soon.
 - "moment" says why Doty is looking now (just respawned, a fight just ended, level 6, an item just finished): a calm moment, so it's a good time to set the next plan and arm TRIGGER calls for it.
 - "how_you_died" (while dead): the player's last seconds from the game data: their HP shortly before ("hp_before": how fast it went), how long they were stunned, hexed or silenced ("disabled_s"), active items they had ready and never pressed ("ready_but_unused"), where they were, and whether their TP was ready. Base the reason for the death on it: name the one thing that would have saved them (an item to press before the stun lands, a position, a TP out), not a guess.
 - "Their threats to you" (in the match brief) is each enemy's most dangerous spell or trait for the player's hero and its answer, worked out by Doty from their abilities; "death_cause_candidates" (after a death) lists the enemy spells that do what was on the player when they died ("stunned 2.1 s: could be Lion's Earth Spike, ..."), with their answers. Use these as the facts about the enemy: name only spells listed there or in the brief, and say "could be" when several fit.
@@ -134,7 +136,8 @@ KIND_INSTRUCTIONS = {
             "objective to aim for, and the next two items. Then on a final line write "
             "BUILD: followed by the next 3-4 core items as internal names, comma-separated "
             "(for example BUILD: item_power_treads, item_black_king_bar, item_blink).",
-    "start": "The game is starting. In at most 50 words: laning plan for this hero and what to watch for. "
+    "start": "The game is starting. In at most 50 words: laning plan for this hero and what to watch for (when the "
+             "state has match_plan, say its plan for the lane and how this game is won, in your own words). "
              "Then on a final line write BUILD: followed by the first 3-4 core items as internal names, "
              "comma-separated (for example BUILD: item_power_treads, item_black_king_bar).",
     "watch": "You are watching this game live, unprompted. Begin your reply with SAY: if something is worth "
@@ -682,7 +685,9 @@ LEVEL_NOTES = {
 
 def user_content(kind: str, summary: dict[str, Any], max_words: int,
                  screenshot: str | dict | None, question: str | None = None, level: str = "some",
-                 brief: str = "", language: str = "en", instructions: str = "") -> list[dict[str, Any]]:
+                 brief: str = "", language: str = "en", instructions: str = "",
+                 instruction: str = "") -> list[dict[str, Any]]:
+    """The user turn of a request. `instruction` replaces the kind's own (the match plan writes its own)."""
     content: list[dict[str, Any]] = []
     if brief:  # first, and marked for caching: it's the same on every look this match
         content.append({"type": "text", "text": brief, "cache_control": {"type": "ephemeral"}})
@@ -694,7 +699,7 @@ def user_content(kind: str, summary: dict[str, Any], max_words: int,
     prefs = preferences_text(instructions)
     if prefs:  # (on every look, just before the request, which has the last word on the format)
         content.append({"type": "text", "text": prefs})
-    instruction = KIND_INSTRUCTIONS[kind].format(max_words=max_words)
+    instruction = instruction or KIND_INSTRUCTIONS[kind].format(max_words=max_words)
     if level in LEVEL_NOTES:
         instruction += " " + LEVEL_NOTES[level]
     if language_note(language):

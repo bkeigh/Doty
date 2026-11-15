@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Combien Doty parle",
  "Less: only what matters most": "Moins : seulement l'essentiel",
  "More": "Plus",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "À voix haute, alertes et coach ensemble. Les alertes de danger et les réponses à tes questions sont toujours dites, et tout reste affiché dans le fil."
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "À voix haute, alertes et coach ensemble. Les alertes de danger et les réponses à tes questions sont toujours dites, et tout reste affiché dans le fil.",
+ "At most {n} deaths by {time}": "Au plus {n} morts avant {time}",
+ "Doty writes the plan as the game starts.": "Doty écrit le plan au début de la partie.",
+ "Keep a match plan": "Tenir un plan de partie",
+ "Level {n} by {time}": "Niveau {n} avant {time}",
+ "NEXT": "PUIS",
+ "No deaths by {time}": "Aucune mort avant {time}",
+ "THE PLAN": "LE PLAN",
+ "{goal} until {until}": "{goal} jusqu'à {until}",
+ "{item} by {time}": "{item} avant {time}",
+ "{n} last hits by {time}": "{n} last hits avant {time}",
+ "{what} at {time}": "{what} à {time}",
+ "The plan: {made} of {total} milestones made.": "Le plan : {made} jalons atteints sur {total}.",
+ "Remember your games": "Se souvenir de tes parties",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Un court résumé de chaque partie terminée (sans identifiant de match ni nom), sur ce PC, et ton historique public OpenDota une fois par jour, pour que le coach connaisse tes habitudes. Supprimer les enregistrements l'efface aussi.",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Comment cette partie se gagne, l'objectif du moment et quelques jalons, écrits au début et dès que la partie change. Chaque regard t'y ramène. Environ 10 centimes par partie."
 }

@@ -1294,5 +1294,20 @@
  "How much Doty talks": "Dotyが話す量",
  "Less: only what matters most": "少なめ：本当に大事なことだけ",
  "More": "多め",
- "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "声に出すのはアラートとコーチを合わせた量です。危険の警告と、あなたが尋ねたことへの答えは必ず話し、すべてフィードにも表示されます。"
+ "Out loud, the alerts and the coach together. Danger calls and answers you asked for are always said, and everything still shows in the feed.": "声に出すのはアラートとコーチを合わせた量です。危険の警告と、あなたが尋ねたことへの答えは必ず話し、すべてフィードにも表示されます。",
+ "At most {n} deaths by {time}": "{time}までにデス{n}回以内",
+ "Doty writes the plan as the game starts.": "試合開始時にDotyがプランを書きます。",
+ "Keep a match plan": "試合プランを持つ",
+ "Level {n} by {time}": "{time}までにレベル{n}",
+ "NEXT": "次の目標",
+ "No deaths by {time}": "{time}までデスなし",
+ "THE PLAN": "プラン",
+ "{goal} until {until}": "{until}まで{goal}",
+ "{item} by {time}": "{time}までに{item}",
+ "{n} last hits by {time}": "{time}までにラストヒット{n}",
+ "{what} at {time}": "{time}に{what}",
+ "The plan: {made} of {total} milestones made.": "プラン：マイルストーン{total}個中{made}個を達成。",
+ "Remember your games": "自分の試合を覚えておく",
+ "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "終えた試合ごとの短い要約（マッチIDや名前なし）をこのPCに保存し、1日1回OpenDotaから公開の試合履歴を読み込みます。コーチがあなたの癖を知るためです。「記録を削除」でこれも消えます。",
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "この試合の勝ち方、今の目標、いくつかのマイルストーン。開始時と試合が動くたびに書き直します。毎回の確認でプランに沿わせます。1試合約10セント。"
 }
