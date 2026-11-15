@@ -77,6 +77,13 @@ The app (`doty app`, the desktop shortcut) wraps the same engine:
 - `lineup.py` + `coach/llm.py`: keeping the AI honest.
   - **Lineup votes:** each `LINEUP:` read is one vote. Two agreeing reads confirm a hero; the player's own
     hero (GSI) anchors their side and flips swapped reads.
+  - **The lineup from the game data** (`lineup.Sightings`, `Coach.game_read`, every update): Dota sends a
+    player the units on their own minimap, each with its team. Allies are there every second and enemies
+    while in sight; before the game the ten picked heroes are listed too, so with the five allies known the
+    other five are the enemy. What this settles (`Lineup.facts`) outranks every read of the screen and needs
+    no AI. On two real matches it had all ten 10 s into the pre-game, where the top-bar reader stopped at 7
+    (portraits that don't look like Valve's default picture). Illusions and leftovers are filtered: an icon
+    whose team disagrees with it, plain circles at the map's origin, a hero seen on both sides.
   - **Checks before showing:** live tips that are late (`WATCH_STALE_S`), arrive after a death or during a
     fight (`GameStateStore.in_fight`), name heroes outside a complete lineup, or suggest items the hero's
     players don't buy are dropped. Screen drawings are dropped once the camera has moved or a few seconds

@@ -161,6 +161,10 @@ def test_tp_nag():
     assert _check("tp_nag", "Buy a TP scroll, then walk with your team.", has_tp=False) == ""
     assert _check("tp_nag", "Buy a TP scroll.") is None
     assert _check("tp_nag", "TP to your tower and defend.", has_tp=True) is None
+    # Telling the player to use the scroll they hold isn't telling them to buy one (two real lines, 2026-11-12).
+    assert _check("tp_nag", "Use your Town Portal Scroll to get home safely.", has_tp=True) is None
+    assert _check("tp_nag", "Your TP is ready, so use it to get out.", has_tp=True) is None
+    assert _check("tp_nag", "No TP scroll, get one before you leave base.", has_tp=True)
 
 
 def test_passed_on():

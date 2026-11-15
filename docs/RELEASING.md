@@ -228,7 +228,6 @@ checksum, the open source, and `SECURITY.md`.
     ever sold, have that use checked first.
   - **Fonts:** Barlow and Barlow Condensed by Jeremy Tribby (SIL Open Font License,
     `assets/fonts/Barlow-OFL.txt`), bundled.
-  - **Old artwork:** the earlier Higgsfield images are kept in `docs/brand/legacy/` and aren't shipped.
 - **Continue with ChatGPT.** OpenAI's sign-in for open-source apps asks apps to follow its UI
   guidelines (label: "Continue with ChatGPT").
   - **Button style:** check the current guidelines at developers.openai.com/siwc before publishing.

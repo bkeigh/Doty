@@ -14,7 +14,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..lineup import Sightings
 from ..match_record import ADVICE_FILE, INFO_FILE, list_records, record_folder
+from ..state import Snapshot
 from .logs import line_from_row
 from .model import Match
 from .replay import Replay, attach_states, read_recording
@@ -41,6 +43,23 @@ def lineup_of(info: dict[str, Any]) -> list[str] | None:
     return heroes or None
 
 
+def lineup_from_game_data(folder: Path) -> list[str] | None:
+    """Everyone in the match from the record's own game data (the minimap list, lineup.Sightings), for a record
+    whose match.json lineup stayed incomplete: the ones made before Doty read that list. None unless all ten."""
+    seen, own, team = Sightings(), "", ""
+    try:
+        for _t, payload in read_recording(folder):
+            snap = Snapshot(payload)
+            seen.observe(payload.get("minimap"), snap.game_state, snap.team, snap.game_time or snap.clock)
+            if snap.has_hero:
+                own, team = snap.hero_name, snap.team
+    except OSError:
+        return None
+    facts = seen.facts(own, team)
+    heroes = facts["radiant"] + facts["dire"]
+    return heroes if len(heroes) == 10 else None
+
+
 def record_match(folder: Path, kb=None) -> Match | None:
     """The match in a record folder, its lines carrying the recorded state. None if it holds no lines."""
     folder = Path(folder)
@@ -57,7 +76,7 @@ def record_match(folder: Path, kb=None) -> Match | None:
                     rows.append(row)
     except OSError:
         return None
-    heroes = lineup_of(info)
+    heroes = lineup_of(info) or lineup_from_game_data(folder)
     replay = Replay(kb, rules=False, label=folder.name, heroes=heroes)
     try:
         replay.run(read_recording(folder))

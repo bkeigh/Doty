@@ -111,6 +111,17 @@ def test_every_spell_a_card_names_is_that_heros_own():
                 assert len(card.line.split()) <= threats.LINE_WORDS, card.line
 
 
+def test_an_item_that_starts_like_a_spell_is_not_a_wrong_spell():
+    """A real match (2026-11-12): "Axe's Blink Dagger usually lands by 7:30" read as Axe casting Anti-Mage's Blink.
+    The coach drops AI lines with the same test, so a correct warning about an enemy's Blink Dagger was lost."""
+    kb = _sample_kb()
+    kb.ability_info["antimage_blink"] = {"dname": "Blink"}
+    kb.items = dict(kb.items, item_blink={"dname": "Blink Dagger", "cost": 2250})
+    assert threats.foreign_spells(kb, "Lion's Blink Dagger usually lands by 7:30: fight before it") == []
+    assert threats.foreign_spells(kb, "Lion's Blink is ready: stay back") == ["Lion's Blink"]
+    assert threats.foreign_spells(kb, "Lion's Fiend's Grip will hold you") == ["Lion's Fiend's Grip"]
+
+
 def test_a_card_names_the_danger_and_its_answer():
     kb = _sample_kb()
     lion = threats.card(kb, LION, JUGG, lineup=LINEUP)

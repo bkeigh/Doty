@@ -27,7 +27,7 @@ from ..config import CoachConfig
 from .. import triggers as triggerlib
 from ..knowledge import build as buildlib
 from ..knowledge import mode as game_mode
-from ..lineup import Lineup, other
+from ..lineup import Lineup, Sightings, other
 from ..rules import own_way
 from ..rules.base import mmss
 from ..rules.economy import spendable
@@ -1252,6 +1252,24 @@ class Coach:
             return  # a read from the previous match, landing after the new one began
         tracker = self._lineup(snap)
         if tracker.add(radiant, dire, snap.hero_name, snap.team):
+            self._publish_lineup(tracker, snap)
+
+    def game_read(self, snap: Snapshot) -> None:
+        """Every update, on the event loop: the heroes on the player's own minimap, as the game data lists them
+        (lineup.Sightings). What that settles outranks every read of the screen, needs no AI and no screenshot,
+        and is there before the horn; the top-bar reader and the coach's own reads fill in until it is."""
+        if snap.custom_game:
+            return
+        seen = self.store.memory.get("lineup_seen")
+        if seen is None:
+            seen = self.store.memory["lineup_seen"] = Sightings()
+        if not seen.observe(snap.raw.get("minimap"), snap.game_state, snap.team, snap.game_time or snap.clock):
+            return
+        if not snap.has_hero:
+            return
+        facts = seen.facts(snap.hero_name, snap.team)
+        tracker = self._lineup(snap)
+        if tracker.know(facts["radiant"], facts["dire"]):
             self._publish_lineup(tracker, snap)
 
     def _publish_lineup(self, tracker: Lineup, snap: Snapshot | None) -> None:

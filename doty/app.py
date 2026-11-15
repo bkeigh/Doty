@@ -222,6 +222,7 @@ class Doty:
         else:
             self.store.memory.pop("mode_pending", None)
         roles.observe(snap, self.store, self.kb)  # which role the player has this game (the rules and coach use it)
+        self.coach.game_read(snap)  # who is in the game, from the game data's own minimap list (before the rules)
         # Your rank (Settings, or the Learn tab mid-game): the hero card's pace and matchups are read at it.
         self.kb.bracket = int(getattr(self.cfg.coach, "bracket", 0) or 0)
         # The player's own build: an item they were pointed at and bought around leaves it (knowledge/build.py).

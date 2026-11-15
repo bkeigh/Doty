@@ -124,9 +124,10 @@ how long you were stunned, and any item you had ready and never pressed. A few s
 it looks again, so the tip for what to do next is ready the moment you're back. (An Aegis or Wraith King
 revive isn't counted as a death.)
 
-**Who's in the game:** Doty reads the ten portraits on the top bar itself, a few seconds after the game
-loads, so the coach knows your allies and enemies (and what each enemy does) from the first tip. Once it
-knows all ten it also sees who's dead: "Two enemies dead. Push a tower."
+**Who's in the game:** Dota tells Doty which heroes are on your minimap and on which team, so a few seconds
+after the game loads the coach knows your allies and enemies (and what each enemy does) from the first tip.
+Doty also reads the ten portraits on the top bar itself; once it knows all ten it sees who's dead: "Two
+enemies dead. Push a tower."
 
 **The game plan:** once Doty knows all ten heroes, it checks how often each hero wins short games versus
 long ones (public match data). If their lineup gets stronger the longer the game goes, it tells you to win

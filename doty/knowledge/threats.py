@@ -230,6 +230,13 @@ def foreign_spells(kb: "Knowledge", text: str) -> list[str]:
         found = {re.sub(r"\s*\([^)]*\)$", "", str(a.get("dname") or "")) for a in kb.ability_info.values()}
         _SPELL_NAMES.update(key=key, names=sorted((n for n in found if len(n) >= 3), key=len, reverse=True))
     names = _SPELL_NAMES["names"]
+    # "Axe's Blink Dagger" names an item, not Anti-Mage's Blink (a real match: the rule's own correct line about an
+    # enemy's Blink Dagger read as a wrong spell, so the coach would drop the same words from the AI).
+    ikey = (id(kb.items), len(kb.items))
+    if _ITEM_NAMES.get("key") != ikey:
+        _ITEM_NAMES.update(key=ikey, names=sorted({str(it.get("dname") or "") for it in kb.items.values()} - {""},
+                                                  key=len, reverse=True))
+    items = _ITEM_NAMES["names"]
     wrong = []
     for m in _POSSESSIVE.finditer(text):
         words = m.group(1).split()
@@ -238,12 +245,17 @@ def foreign_spells(kb: "Knowledge", text: str) -> list[str]:
             continue
         rest = text[m.end():]
         spell = next((n for n in names if rest.startswith(n) and not rest[len(n):len(n) + 1].isalnum()), None)
-        if spell and spell not in hero_spells(kb, npc):
-            wrong.append(f"{kb.hero_name(npc)}'s {spell}")
+        if not spell or spell in hero_spells(kb, npc):
+            continue
+        item = next((n for n in items if rest.startswith(n) and not rest[len(n):len(n) + 1].isalnum()), "")
+        if len(item) > len(spell):
+            continue  # the longer name is an item's: "Blink Dagger", "Hurricane Pike"
+        wrong.append(f"{kb.hero_name(npc)}'s {spell}")
     return wrong
 
 
 _SPELL_NAMES: dict = {}
+_ITEM_NAMES: dict = {}
 
 
 def hero_spells(kb: "Knowledge", npc: str) -> set[str]:

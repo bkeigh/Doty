@@ -193,7 +193,9 @@ def asks_player(line: "Line", match: "Match") -> str | None:
 
 
 # The coach's "buy a TP" (llm.TP_BUY), plus the other word order the rules use ("No TP scroll — buy one").
-TP_THEN_BUY = re.compile(r"\b(tp|town\s+portal)\b[^.;:!?]{0,30}?\b(buy|get|grab|carry)\b", re.IGNORECASE)
+# ("get" as in "get one", not "use your TP to get home": two real lines read as nags, 2026-11-12)
+TP_THEN_BUY = re.compile(r"\b(tp|town\s+portal)\b[^.;:!?]{0,30}?\b(buy|get(?!\s+(?:home|back|out|away|to|there|safe))"
+                         r"|grab|carry)\b", re.IGNORECASE)
 
 
 @checker("tp_nag", 3, "tells the player to buy or carry a TP scroll while one is held")

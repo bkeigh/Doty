@@ -249,8 +249,9 @@ finishes. Live looks use a fast model (Haiku 5.5 on Claude) so they land sooner;
 use the main one. A live tip is one sentence, spoken the moment it's written (while the rest of the answer
 still streams in), and dropped if it would start too late or repeat what you heard in the last two minutes.
 
-**Who's in the game.** Doty reads the ten top-bar portraits itself (a few milliseconds a frame), so it
-knows your allies and enemies seconds after the game loads, and who's dead once it knows all ten. Each
+**Who's in the game.** The game data lists the heroes on your own minimap with their teams, and the ten
+picked heroes before the game, so Doty knows your allies and enemies seconds after the game loads. It also
+reads the ten top-bar portraits itself (a few milliseconds a frame), which tells it who's dead. Each
 look gives the coach a match brief: what every enemy hero's abilities do, their cooldowns, which go
 through BKB, and when their players usually finish their big items.
 
@@ -289,9 +290,11 @@ What the coach knows:
   the skill ("Skill point: take Greater Bash"), and a live tip that suggests an item the hero doesn't buy
   (Blink Dagger on Spirit Breaker) is dropped.
 - **The screen**, with close-ups of the minimap (who's showing where, who's missing) and the top bar.
-- **Who's in the game:** it reads the ten heroes off the top bar, but a hero only counts once two reads
-  agree, and your own hero (from the game data) fixes which side is yours. So one misread can't put an
-  ally on the enemy team or add a hero who isn't in the game; tips that name such a hero are dropped.
+- **Who's in the game:** from the game data first (the heroes on your own minimap, with their teams), which
+  no read of the screen can overrule. Until that settles a hero, it reads the ten off the top bar, where a
+  hero only counts once two reads agree, and your own hero (from the game data) fixes which side is yours.
+  So one misread can't put an ally on the enemy team or add a hero who isn't in the game; tips that name
+  such a hero are dropped.
   The app shows "vs Lion · Lina · …".
 - **Matchups:** your hero's public win rate against each enemy (OpenDota).
 - **A coaching playbook:** map reading; counter-items by enemy type (BKB vs disables, MKB vs evasion,

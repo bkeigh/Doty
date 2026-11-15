@@ -440,8 +440,11 @@ Still to do:
 1. **Calibrate the minimap reader (needs one captured match).** The top-bar reader works on real frames;
    the minimap's hero markers are still a guess. Once calibrated: missing-enemy counts ("three missing")
    as instant facts. Also check the dead-hero reading against captured frames.
-2. **Check what the game feed really sends (same match).** Capture mode records every section Dota sends
-   a player; if the minimap section lists only what your own minimap shows, Doty can use it.
+2. **The game feed's minimap list (checked on two match records, 2026-11-15).** Dota does send a player the
+   units on their own minimap, with teams. Built from it: the lineup (`lineup.Sightings`: all ten heroes
+   before the horn, where the top-bar reader stopped at 7 of 10 in both real games). Not built yet from the
+   same list: which enemies are showing right now ("three missing" as an instant fact, without the minimap
+   reader of 1), and where they were last seen.
 3. **Creep aggro and lane equilibrium tips (after 1).** Need the creeps, which only the screen shows.
 4. **Check the game's event feed (same capture).** If Dota sends Roshan kills and Aegis pickups to players
    with the team that took them (the kill feed shows it), Doty can time *their* Aegis ("their Aegis ends in
@@ -460,7 +463,7 @@ Still to do:
 - [x] **Repository:** public on GitHub; `app.update_repo` points at it, so the updater works.
 - [x] No API keys or personal settings in the files (`doty.toml`, `dist/`, `build/` and the venv are in
       `.gitignore`; keys live in Windows Credential Manager).
-- [ ] Remove `docs/brand/legacy/` (old generated art Doty no longer uses) to keep the repo small.
+- [x] Remove `docs/brand/legacy/` (old generated art Doty no longer uses) to keep the repo small.
 - [x] **Release:** `DotySetup-<version>.exe` and its `.sha256` on a GitHub Release (the updater needs both).
       From the release after 0.1.1, GitHub Actions builds them from the tag as a draft (`RELEASING.md`).
 - [ ] **Code signing** through SignPath Foundation. Until then Windows SmartScreen warns on first run.
