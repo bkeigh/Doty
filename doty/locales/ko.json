@@ -1320,5 +1320,8 @@
  "Buy": "구매",
  "Doty's calls: you followed {followed} of {total}.": "Doty의 콜: {total}개 중 {followed}개를 따랐습니다.",
  "Not followed: \"{call}\". You died at {when}.": "따르지 않음: \"{call}\". {when}에 사망했습니다.",
- "Use an item": "아이템 사용"
+ "Use an item": "아이템 사용",
+ "SELECTING": "선택 중",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero}: 선택 중이며 아직 확정되지 않았습니다. 확정되기 전에는 픽으로 치지 않습니다.",
+ "· your pick, from the game data": "· 내 픽, 게임 데이터 기준"
 }

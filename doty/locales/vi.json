@@ -1319,5 +1319,8 @@
  "Buy": "Mua",
  "Doty's calls: you followed {followed} of {total}.": "Lời nhắc của Doty: bạn làm theo {followed}/{total}.",
  "Not followed: \"{call}\". You died at {when}.": "Không làm theo: \"{call}\". Bạn chết lúc {when}.",
- "Use an item": "Dùng vật phẩm"
+ "Use an item": "Dùng vật phẩm",
+ "SELECTING": "ĐANG CHỌN",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} đang được chọn, chưa khóa. Chưa tính là lượt chọn cho đến khi khóa.",
+ "· your pick, from the game data": "· lượt chọn của bạn, từ dữ liệu game"
 }

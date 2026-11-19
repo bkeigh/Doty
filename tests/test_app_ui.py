@@ -738,6 +738,45 @@ def test_draft_page_fills_from_the_screen_and_suggests(qapp, tmp_path):
     assert page.ally_inputs[0].text() == "Bravo"
 
 
+def test_draft_page_shows_a_hovered_hero_as_selecting_never_as_a_pick(qapp, tmp_path):
+    from doty.ui.controller import Controller
+    from doty.ui.stats_pages import DraftPage
+
+    svc = _fake_stats_service()
+    s = svc.stats
+    s.heroes[3] = {**s.heroes[1], "id": 3, "name": "npc_dota_hero_charlie", "localized_name": "Charlie"}
+    s._index["charlie"] = 3
+    s._matchups[3] = []
+    page = DraftPage(Controller(quiet_cfg(tmp_path)), svc)
+    page._on_ready()
+
+    def read(radiant, selecting, own="Bravo"):
+        page.refresh({"draft_read": {"you": "radiant", "radiant": radiant, "dire": ["Lion"], "bans": [],
+                                     "selecting": selecting, "own": own, "screen": True}})
+
+    read(["Bravo"], ["Alpha"])  # a teammate hovers Alpha
+    slot = page.ally_slots[1]
+    assert page.ally_inputs[0].text() == "Bravo" and page.ally_slots[0].portrait._badge == "YOU"
+    assert slot.box.text() == "" and slot.tentative == "Alpha"
+    assert slot.portrait._badge == "SELECTING" and slot.portrait._dim and slot.portrait.hero_id is None
+    assert "not locked in" in slot.portrait.toolTip()
+    assert page._ids(page.ally_inputs) == [2]  # not a pick: not counted, not taken in the pool
+    assert not page.pool.pics[1]._dim
+    read(["Bravo"], ["Charlie"])  # they switch to Charlie: Alpha is gone
+    assert [sl.tentative for sl in page.ally_slots] == ["", "Charlie", "", "", ""]
+    assert slot.portrait._name == "Charlie" and slot.portrait._badge == "SELECTING"
+    read(["Bravo", "Charlie"], [])  # and lock it in
+    assert page.ally_inputs[1].text() == "Charlie" and slot.portrait.hero_id == 3
+    assert slot.portrait._badge == "" and not slot.portrait._dim and not slot.tentative
+    assert page._ids(page.ally_inputs) == [2, 3] and page.pool.pics[3]._dim
+    read([], ["Bravo"], own="")  # nothing locked in yet: the "You" slot stays yours to fill
+    assert [sl.tentative for sl in page.ally_slots] == ["", "Bravo", "", "", ""]
+    assert page.ally_slots[0].portrait._empty and page._ids(page.ally_inputs) == []
+    page.refresh({"draft_read": {"you": "radiant", "radiant": ["Bravo"], "dire": [], "bans": [], "own": "Bravo",
+                                 "screen": False}})
+    assert "game data" in page.source.text()
+
+
 def test_heroes_page_shows_build_and_abilities(qapp, tmp_path):
     from PySide6.QtWidgets import QLabel
 

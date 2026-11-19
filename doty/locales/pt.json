@@ -1320,5 +1320,8 @@
  "Buy": "Comprar",
  "Doty's calls: you followed {followed} of {total}.": "Chamadas do Doty: você seguiu {followed} de {total}.",
  "Not followed: \"{call}\". You died at {when}.": "Não seguida: \"{call}\". Você morreu aos {when}.",
- "Use an item": "Usar um item"
+ "Use an item": "Usar um item",
+ "SELECTING": "ESCOLHENDO",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} está sendo escolhido, ainda não confirmado. Não conta como pick até ser confirmado.",
+ "· your pick, from the game data": "· seu pick, pelos dados do jogo"
 }

@@ -377,6 +377,9 @@ class DraftSlot(QWidget):
         self.clear_btn.move(4, 4)
         self.clear_btn.clicked.connect(self.clear)
         self.clear_btn.hide()  # only on a filled slot
+        # A hero a teammate is only selecting (hovering), read from the screen: shown greyed out and marked, in
+        # an otherwise empty slot, and never a pick (the box stays empty, so nothing counts it).
+        self.tentative = ""
 
     def set_width(self, w: int) -> None:
         """Narrower on a narrow window (the five slots of a team keep one row)."""
@@ -411,7 +414,11 @@ class DraftSlot(QWidget):
                 self.portrait.set_empty("+  " + self.placeholder)
 
     def set_you(self, on: bool) -> None:
-        self.portrait.set_badge("YOU" if on else "", theme.NEUTRAL)
+        if on or not self.is_tentative():
+            self.portrait.set_badge("YOU" if on else "", theme.NEUTRAL)
+
+    def is_tentative(self) -> bool:
+        return bool(self.tentative) and not self.box.text().strip()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.box and event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape:
@@ -460,15 +467,29 @@ class DraftSlot(QWidget):
     def show_hero(self, stats: Stats) -> None:
         text = self.box.text().strip()
         hid = stats.find(text) if stats.loaded and text else None
+        maybe = stats.find(self.tentative) if stats.loaded and self.tentative and not text else None
         self.portrait.drag_text = stats.name(hid) if hid else ""
         if hid:
             if self.portrait.hero_id != hid or self.portrait._empty:
                 self.portrait.set_hero(stats, hid)
             self.portrait.set_tone(None if self.banned else self.tone)
             self.portrait.set_dim(self.banned)
+            if self.portrait._badge == tr("SELECTING"):
+                self.portrait.set_badge("")
+            self.portrait.setToolTip(stats.name(hid))
+        elif maybe:
+            # Hovered, not locked in: greyed out, no team colour, and badged. Not a pick (hero_id stays None).
+            self.portrait.set_hero(stats, maybe)
+            self.portrait.hero_id = None
+            self.portrait.set_tone(None)
+            self.portrait.set_dim(True)
+            self.portrait.set_badge(tr("SELECTING"), theme.AMBER)
+            self.portrait.setToolTip(tr("{hero} is being selected, not locked in yet. It doesn't count as a pick "
+                                        "until it's locked in.", hero=stats.name(maybe)))
         else:
             self.portrait.hero_id = None
             self.portrait.set_empty(f"“{text}”?" if text else "+  " + self.placeholder)
+            self.portrait.setToolTip("Click to type a hero, or drop one here · right-click to clear")
         self.clear_btn.setVisible(bool(text))  # (a name Doty doesn't know can be cleared too)
         self.clear_btn.raise_()
 
@@ -807,6 +828,8 @@ class DraftPage(QWidget):
 
     def _typed_change(self) -> None:
         self._typed = True
+        for slot in self.ally_slots + self.enemy_slots:
+            slot.tentative = ""  # (your own draft now: the screen's hovers no longer show)
         self._you_known = True  # you typed the first slot yourself
         self._recompute()
 
@@ -838,6 +861,8 @@ class DraftPage(QWidget):
         for box in self.ally_inputs + self.enemy_inputs + self.ban_inputs:
             box.clear()
         self._typed, self._auto, self._you_known = False, None, False
+        for slot in self.ally_slots + self.enemy_slots:
+            slot.tentative = ""
         self.source.setText("")
         self._recompute()
 
@@ -864,8 +889,8 @@ class DraftPage(QWidget):
         self._auto = picks
         you = picks["you"]
         them = "dire" if you == "radiant" else "radiant"
-        allies = list(picks.get(you, []))
-        mine = (st or {}).get("hero") or ""
+        allies = list(picks.get(you, []))  # (locked in only: a hovered hero is never one of these)
+        mine = picks.get("own") or (st or {}).get("hero") or ""
         self._you_known = bool(mine) and mine in allies
         if self._you_known:
             allies.remove(mine)
@@ -876,8 +901,21 @@ class DraftPage(QWidget):
                 box.setCursorPosition(0)
         for box, name in zip(self.ban_inputs, list(picks.get("bans", [])) + [""] * 5):
             box.setText(name)
-        self.source.setText("· read from your screen")
+        self._show_selecting(picks.get("selecting", []), allies)
+        self.source.setText(tr("· read from your screen") if picks.get("screen", True)
+                            else tr("· your pick, from the game data"))
         self._recompute()
+
+    def _show_selecting(self, names: list[str], allies: list[str]) -> None:
+        """Teammates' hovered heroes go, greyed out and marked, into your team's empty slots (after the picks,
+        and never the first slot while it's yours to fill). They are not picks: the next read without them, or
+        a switch to another hero, takes them away again."""
+        for slot in self.ally_slots + self.enemy_slots:
+            slot.tentative = ""
+        names = [n for n in names if n and n not in allies][:5]
+        free = [s for i, s in enumerate(self.ally_slots) if not s.box.text().strip() and not (i == 0 and not allies)]
+        for slot, name in zip(free, names):
+            slot.tentative = name
 
     # compute ------------------------------------------------------------------------
     def showEvent(self, event) -> None:  # noqa: N802

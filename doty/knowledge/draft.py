@@ -86,14 +86,23 @@ def ban_suggestions(stats: Stats, bracket: int = 0, exclude: list[int] = (), top
 
 
 def draft_summary(stats: Stats, picks: dict, bracket: int = 0) -> dict:
-    """The draft as the coach should see it: both teams, plus stat-backed counter picks and threats."""
+    """The draft as the coach should see it: both teams' locked-in picks, plus stat-backed counter picks.
+
+    A hero someone is only selecting (hovering) is not in the game: it never counts as a pick here and is
+    passed along on its own, marked as not locked in ("selecting" in the coach's DRAFT read)."""
     you = picks.get("you") or ""
+    choosing = [n for n in picks.get("selecting", []) if n]
     if you not in ("radiant", "dire"):
-        return {"draft_read_so_far": picks}
+        read = {k: v for k, v in picks.items() if k not in ("selecting", "own")}
+        return {"draft_read_so_far": read, **({"still_choosing_not_locked_in": choosing} if choosing else {})}
     ids = {side: [h for h in (stats.find(n) for n in picks.get(side, [])) if h] for side in ("radiant", "dire")}
     allies, enemies = ids[you], ids["dire" if you == "radiant" else "radiant"]
     banned = [h for h in (stats.find(n) for n in picks.get("bans", [])) if h]
     out: dict = {"your_team": [stats.name(h) for h in allies], "enemy_team": [stats.name(h) for h in enemies]}
+    if "own" in picks:  # the game data's word on the player's own pick
+        out["your_pick"] = picks["own"] or "not locked in yet (still choosing)"
+    if choosing:
+        out["still_choosing_not_locked_in"] = choosing  # (allies' hovers: they may change; not in the game yet)
     if enemies:
         out["counter_picks_from_stats"] = [
             f"{s.name} ({s.score * 100:+.1f}: " + ", ".join(f"vs {n} {a * 100:+.1f}" for n, a in s.vs[:2]) + ")"

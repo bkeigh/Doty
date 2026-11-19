@@ -1319,5 +1319,8 @@
  "Buy": "Beli",
  "Doty's calls: you followed {followed} of {total}.": "Panggilan Doty: kamu ikuti {followed} dari {total}.",
  "Not followed: \"{call}\". You died at {when}.": "Tidak diikuti: \"{call}\". Kamu mati di {when}.",
- "Use an item": "Pakai item"
+ "Use an item": "Pakai item",
+ "SELECTING": "MEMILIH",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} sedang dipilih, belum dikunci. Belum dihitung sebagai pick sampai dikunci.",
+ "· your pick, from the game data": "· pick-mu, dari data game"
 }

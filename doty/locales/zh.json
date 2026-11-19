@@ -1320,5 +1320,8 @@
  "Buy": "购买",
  "Doty's calls: you followed {followed} of {total}.": "Doty 的提示：你执行了 {total} 条中的 {followed} 条。",
  "Not followed: \"{call}\". You died at {when}.": "没有执行：“{call}”。你在 {when} 阵亡。",
- "Use an item": "使用物品"
+ "Use an item": "使用物品",
+ "SELECTING": "选择中",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} 正在被选择，尚未锁定。锁定之前不算作选人。",
+ "· your pick, from the game data": "· 你的选择，来自游戏数据"
 }

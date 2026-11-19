@@ -1320,5 +1320,8 @@
  "Buy": "Купить",
  "Doty's calls: you followed {followed} of {total}.": "Подсказки Doty: выполнено {followed} из {total}.",
  "Not followed: \"{call}\". You died at {when}.": "Не выполнено: \"{call}\". Ты погиб в {when}.",
- "Use an item": "Использовать предмет"
+ "Use an item": "Использовать предмет",
+ "SELECTING": "ВЫБИРАЕТ",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} пока только выбирают, пик ещё не зафиксирован. Он не считается пиком, пока его не зафиксируют.",
+ "· your pick, from the game data": "· твой пик, по данным игры"
 }

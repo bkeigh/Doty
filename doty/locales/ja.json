@@ -1320,5 +1320,8 @@
  "Buy": "購入",
  "Doty's calls: you followed {followed} of {total}.": "Dotyの指示：{total}回中{followed}回従いました。",
  "Not followed: \"{call}\". You died at {when}.": "従わなかった指示：「{call}」。{when}に死亡しました。",
- "Use an item": "アイテムを使う"
+ "Use an item": "アイテムを使う",
+ "SELECTING": "選択中",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero}は選択中で、まだ確定していません。確定するまでピックとして数えません。",
+ "· your pick, from the game data": "· あなたのピック（ゲームデータより）"
 }

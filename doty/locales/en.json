@@ -874,6 +874,7 @@
 "Runes and Roshan",
 "Running from the source folder: update with git.",
 "SCORE",
+"SELECTING",
 "SORT",
 "START AT",
 "STATUS",
@@ -1279,6 +1280,7 @@
 "{goal} until {until}",
 "{gold} to go",
 "{hero} against their whole lineup",
+"{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.",
 "{hero} vs {other}: wins {pct}% of {games} games, {edge} against what their overall win rates predict.\nClick for {other}.",
 "{hero}: click for its build",
 "{hero}: click for its spells and what to buy against it",
@@ -1312,5 +1314,6 @@
 "· DEMO",
 "· already in this draft",
 "· drag onto a slot, or double-click to add to your team",
-"· read from your screen"
+"· read from your screen",
+"· your pick, from the game data"
 ]

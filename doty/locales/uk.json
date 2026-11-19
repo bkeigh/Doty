@@ -1320,5 +1320,8 @@
  "Buy": "Купити",
  "Doty's calls: you followed {followed} of {total}.": "Підказки Doty: виконано {followed} з {total}.",
  "Not followed: \"{call}\". You died at {when}.": "Не виконано: \"{call}\". Ти загинув о {when}.",
- "Use an item": "Використати предмет"
+ "Use an item": "Використати предмет",
+ "SELECTING": "ОБИРАЄ",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} поки лише обирають, пік ще не зафіксовано. Він не рахується піком, доки його не зафіксують.",
+ "· your pick, from the game data": "· твій пік, за даними гри"
 }

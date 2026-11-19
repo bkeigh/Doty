@@ -1319,5 +1319,8 @@
  "Buy": "Satın al",
  "Doty's calls: you followed {followed} of {total}.": "Doty'nin uyarıları: {total} uyarıdan {followed} tanesine uydun.",
  "Not followed: \"{call}\". You died at {when}.": "Uyulmadı: \"{call}\". {when} anında öldün.",
- "Use an item": "Eşya kullan"
+ "Use an item": "Eşya kullan",
+ "SELECTING": "SEÇİLİYOR",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} seçiliyor, henüz kilitlenmedi. Kilitlenene kadar seçim sayılmaz.",
+ "· your pick, from the game data": "· senin seçimin, oyun verisinden"
 }

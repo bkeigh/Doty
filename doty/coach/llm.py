@@ -512,6 +512,8 @@ class Coach:
                 self.said.append(adv.text)
                 self._heard.append((time.monotonic(), content_words(adv.text)))
                 self.bus.publish(adv)
+        if snap.in_draft:
+            self._draft_from_game(snap)  # (the player's own pick and side, from the game data: no AI)
         if not self.enabled:
             return
         if snap.in_draft:
@@ -1930,22 +1932,81 @@ class Coach:
         return tuple(out)
 
     def _apply_draft(self, text: str) -> None:
-        """Remember the picks and bans the coach read off the hero-selection screen (DRAFT line)."""
+        """Remember the picks and bans the coach read off the hero-selection screen (DRAFT line).
+
+        Only locked-in heroes are picks (radiant=, dire=). A hero someone is only selecting (hovering: a faded
+        portrait, the big preview before Lock In) goes to "selecting" and never counts as in the game. Each read
+        replaces the last, so a hero hovered and then switched away from drops out with the next read."""
         m = DRAFT_LINE.search(text)
         if not m:
             return
-        out: dict = {"you": "", "radiant": [], "dire": [], "bans": []}
+        out: dict = {"you": "", "radiant": [], "dire": [], "bans": [], "selecting": [], "screen": True}
         for part in m.group(1).split("|"):
             key, _, value = part.partition("=")
             key = key.strip().lower()
             if key == "you":
                 out["you"] = value.strip().lower() if value.strip().lower() in ("radiant", "dire") else ""
-            elif key in ("radiant", "dire", "bans"):
+            elif key in ("radiant", "dire", "bans", "selecting"):
                 names = [n.strip(" .") for n in value.split(",") if n.strip(" .")]
                 if self.kb and self.kb.heroes:
                     names = [self.kb.hero_name(npc) for npc in (self.kb.find_hero(n) for n in names) if npc]
                 out[key] = names[:5] if key != "bans" else names[:16]
-        self.store.memory["draft"] = out
+        hovered = set(out["selecting"])
+        for side in ("radiant", "dire"):  # (read as both locked and hovered: not locked, until a read says so)
+            out[side] = [h for h in out[side] if h not in hovered]
+        self.store.memory["draft"] = self._with_own_pick(out, self.store.current)
+
+    def _own_pick(self, snap: Snapshot | None) -> str:
+        """The hero the game data says the player has picked, by its display name ('' while still choosing).
+
+        During hero selection Dota sends the player's own hero as an id with no name yet ({"id": 71, "name":
+        ""}); it is 0 until they pick. In every recorded match the id appeared once and never changed, and the
+        hero's unit was on the minimap list a second later, which only a picked hero has: so a non-zero id is a
+        locked-in pick. (Dota sends nothing about anyone else's hovers or picks to a player: its "draft" block is
+        empty unless you spectate.)"""
+        if snap is None or self.kb is None:
+            return ""
+        if snap.has_hero:
+            return self.kb.hero_name(snap.hero_name)
+        hid = snap.hero_id
+        if hid <= 0:
+            return ""
+        npc = next((k for k, h in (self.kb.heroes or {}).items() if int(h.get("id", 0) or 0) == hid), "")
+        return self.kb.hero_name(npc) if npc else ""
+
+    def _with_own_pick(self, picks: dict, snap: Snapshot | None) -> dict:
+        """The draft read with what the game data itself says: the player's side, and their own locked-in hero
+        (first on their team, never "selecting"). A pick the game data put there before and no longer says is
+        taken out again."""
+        out = {k: (list(v) if isinstance(v, list) else v) for k, v in picks.items()}
+        for key in ("radiant", "dire", "bans", "selecting"):
+            out.setdefault(key, [])
+        if snap is None or not snap.in_draft:
+            return out  # (the game data's draft facts are from hero selection and strategy time)
+        team = snap.team.lower()
+        if team in ("radiant", "dire"):
+            out["you"] = team
+        own, before = self._own_pick(snap), out.get("own") or ""
+        out["own"] = own
+        if before and before != own:
+            for key in ("radiant", "dire"):
+                out[key] = [h for h in out[key] if h != before]
+        if own and out.get("you") in ("radiant", "dire"):
+            for key in ("radiant", "dire", "bans", "selecting"):
+                out[key] = [h for h in out[key] if h != own]
+            out[out["you"]] = ([own] + out[out["you"]])[:5]
+        return out
+
+    def _draft_from_game(self, snap: Snapshot) -> None:
+        """Every update during hero selection (no AI): when the player locks in, the draft shows it at once
+        instead of at the coach's next look."""
+        picks = self.store.memory.get("draft")
+        own = self._own_pick(snap)
+        if picks is None and not own:
+            return
+        new = self._with_own_pick(picks or {"you": "", "screen": False}, snap)
+        if new != picks:
+            self.store.memory["draft"] = new
 
     def _apply_build(self, text: str, snap: Snapshot) -> None:
         m = BUILD_LINE.search(text)

@@ -1319,5 +1319,8 @@
  "Buy": "ซื้อ",
  "Doty's calls: you followed {followed} of {total}.": "คำสั่งของ Doty: คุณทำตาม {followed} จาก {total}",
  "Not followed: \"{call}\". You died at {when}.": "ไม่ได้ทำตาม: \"{call}\" คุณตายตอน {when}",
- "Use an item": "ใช้ไอเทม"
+ "Use an item": "ใช้ไอเทม",
+ "SELECTING": "กำลังเลือก",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "{hero} กำลังถูกเลือก ยังไม่ได้ล็อก จะยังไม่นับเป็นพิกจนกว่าจะล็อก",
+ "· your pick, from the game data": "· พิกของคุณ จากข้อมูลเกม"
 }

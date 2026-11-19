@@ -1319,5 +1319,8 @@
  "Buy": "Bumili",
  "Doty's calls: you followed {followed} of {total}.": "Mga tawag ni Doty: sinunod mo ang {followed} sa {total}.",
  "Not followed: \"{call}\". You died at {when}.": "Hindi sinunod: \"{call}\". Namatay ka sa {when}.",
- "Use an item": "Gumamit ng item"
+ "Use an item": "Gumamit ng item",
+ "SELECTING": "PUMIPILI",
+ "{hero} is being selected, not locked in yet. It doesn't count as a pick until it's locked in.": "Pinipili pa si {hero}, hindi pa naka-lock in. Hindi pa ito bilang pick hangga't hindi naka-lock in.",
+ "· your pick, from the game data": "· pick mo, mula sa game data"
 }

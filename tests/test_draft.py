@@ -76,3 +76,15 @@ def test_draft_summary_for_the_coach(stats):
     assert out["your_team"] == ["Delta"] and out["enemy_team"] == ["Enemy"]
     assert out["counter_picks_from_stats"][0].startswith("Alpha (+") and "Bravo" not in " ".join(out["counter_picks_from_stats"])
     assert draft.draft_summary(stats, {"you": "", "radiant": ["Delta"]}) == {"draft_read_so_far": {"you": "", "radiant": ["Delta"]}}
+
+
+def test_a_hovered_hero_is_not_in_the_draft_the_coach_is_told_about(stats):
+    hover = {"you": "radiant", "radiant": ["Delta"], "dire": [], "bans": [], "selecting": ["Enemy"], "own": ""}
+    out = draft.draft_summary(stats, hover)
+    assert out["your_team"] == ["Delta"] and out["enemy_team"] == [] and "counter_picks_from_stats" not in out
+    assert out["still_choosing_not_locked_in"] == ["Enemy"] and out["your_pick"].startswith("not locked in")
+    locked = draft.draft_summary(stats, {**hover, "dire": ["Enemy"], "selecting": [], "own": "Delta"})
+    assert locked["enemy_team"] == ["Enemy"] and locked["your_pick"] == "Delta"
+    assert "still_choosing_not_locked_in" not in locked and locked["counter_picks_from_stats"]
+    unsure = draft.draft_summary(stats, {**hover, "you": ""})
+    assert "Enemy" not in str(unsure["draft_read_so_far"]) and unsure["still_choosing_not_locked_in"] == ["Enemy"]
