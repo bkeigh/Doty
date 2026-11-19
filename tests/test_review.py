@@ -7,7 +7,8 @@ from doty.advice import Advice, AdviceBus, Priority
 from doty.config import Config
 from doty.knowledge.constants import Knowledge
 from doty.review import (
-    Death, MatchRecorder, Review, focus_points, latest_review, list_reviews, load_review, review_prompt,
+    Death, MatchRecorder, Review, focus_points, latest_review, list_reviews, load_review, prune_reviews,
+    review_prompt,
 )
 from doty.rules import RuleEngine
 from doty.sim import ScriptedMatch
@@ -359,3 +360,33 @@ def test_the_coach_sees_how_the_next_items_value_falls_off():
     s = kb.summary_for_prompt(SB, 800, owned=set())
     assert s["next_item_odds"] == {"Blink Dagger": "by 15:00 58% · by 20:00 33%"}
     assert "next_item_odds" not in kb.summary_for_prompt(SB, 800, owned={"item_blink"})
+
+
+def _old_reviews(folder, n):
+    """n saved reviews, oldest first (a minute apart)."""
+    paths = []
+    for i in range(n):
+        p = folder / f"match-old{i}.json"
+        p.write_text("{}", encoding="utf-8")
+        os.utime(p, (1_000_000 + 60 * i, 1_000_000 + 60 * i))
+        paths.append(p)
+    return paths
+
+
+def test_prune_reviews_keeps_the_newest(tmp_path):
+    old = _old_reviews(tmp_path, 5)
+    assert prune_reviews(tmp_path, 0) == [] and len(list_reviews(tmp_path)) == 5  # 0 keeps them all
+    gone = prune_reviews(tmp_path, 3)
+    assert sorted(gone) == sorted(old[:2]) and list_reviews(tmp_path) == old[:1:-1]
+    # the one just saved always stays and counts among the kept, even when it isn't the newest by time
+    assert prune_reviews(tmp_path, 1, spare=old[2]) == [old[4], old[3]] and list_reviews(tmp_path) == [old[2]]
+
+
+def test_a_finished_game_trims_the_oldest_reviews(tmp_path):
+    old = _old_reviews(tmp_path, 4)
+    store, rec = GameStateStore(), MatchRecorder(_kb(), out_dir=tmp_path)
+    rec.keep_reviews = 2
+    for clock in range(0, 120, 10):
+        feed(rec, store, payload(clock))
+    feed(rec, store, payload(130, state=POST_GAME, win="dire"))
+    assert list_reviews(tmp_path) == [rec.last_path, old[3]]

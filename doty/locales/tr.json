@@ -1308,5 +1308,16 @@
  "The plan: {made} of {total} milestones made.": "Plan: {total} kilometre taşından {made} tanesi tamam.",
  "Remember your games": "Oyunlarını hatırla",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Bitirdiğin her oyunun kısa bir özeti (maç kimliği veya ad olmadan) bu bilgisayarda ve günde bir kez OpenDota'dan herkese açık maç geçmişin; böylece koç alışkanlıklarını bilir. Kayıtları sil bunu da kaldırır.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Bu oyunun nasıl kazanılacağı, şimdiki hedef ve birkaç kilometre taşı; başta ve oyun her değiştiğinde yazılır. Her bakış seni plana bağlı tutar. Oyun başına yaklaşık 10 sent."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Bu oyunun nasıl kazanılacağı, şimdiki hedef ve birkaç kilometre taşı; başta ve oyun her değiştiğinde yazılır. Her bakış seni plana bağlı tutar. Oyun başına yaklaşık 10 sent.",
+ "All of them": "Hepsi",
+ "Keep post-game reviews": "Maç sonu incelemelerini sakla",
+ "Last 1,000 games": "Son 1.000 oyun",
+ "Last 200 games": "Son 200 oyun",
+ "Last 50 games": "Son 50 oyun",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Bitirdiğin her oyunun incelemesi, oyun başına yaklaşık 20 KB, bu bilgisayarda. Koç sayfasındaki özet en yenisini gösterir. Bu sayı aşılınca en eskiler silinir.",
+ "Back off": "Geri çekil",
+ "Buy": "Satın al",
+ "Doty's calls: you followed {followed} of {total}.": "Doty'nin uyarıları: {total} uyarıdan {followed} tanesine uydun.",
+ "Not followed: \"{call}\". You died at {when}.": "Uyulmadı: \"{call}\". {when} anında öldün.",
+ "Use an item": "Eşya kullan"
 }

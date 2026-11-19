@@ -66,7 +66,8 @@ Your voice is transcribed on your PC. Nothing else is sent anywhere.
 ## What stays on your PC
 
 - Settings: `%APPDATA%\Doty\doty.toml`. Your instructions to the coach are kept there too.
-- Logs of what Doty said, and post-game reviews: `%LOCALAPPDATA%\Doty`.
+- Logs of what Doty said, and post-game reviews: `%LOCALAPPDATA%\Doty`. The last 200 reviews are kept (Settings >
+  Advanced > "Keep post-game reviews").
 - Your practice history: `%LOCALAPPDATA%\Doty\focus.json`. One entry per finished game (not the demo), the last
   200 kept: when it was played, normal or Turbo, core, support or not known, your experience setting, your hero, which
   topic was the game's focus, and each topic's number and target (last hits at 10:00, deaths without a TP
@@ -76,8 +77,9 @@ Your voice is transcribed on your PC. Nothing else is sent anywhere.
   A short summary of each game, the last 2,000 kept: from each game Doty watched to its end (not the demo), when it
   was played, normal or Turbo, your hero and role, won or lost, its length, K/D/A, last hits at 10:00, GPM and XPM,
   each death's game time and causes (no TP scroll, deep on their side, soon after a warning, holding unspent gold,
-  staying in a lost fight), your big items and when, the enemy heroes, and how the practice focus and the match
-  plan went; from your public OpenDota history (above), the same first few numbers for the games Doty didn't
+  staying in a lost fight), your big items and when, the enemy heroes, how the practice focus and the match
+  plan went, and how many of Doty's calls you followed (by kind: back off, use an item, buy, skill point) with the
+  deaths soon after one you didn't; from your public OpenDota history (above), the same first few numbers for the games Doty didn't
   watch. No match id, account id or name: a game is known by a salted hash of its match id, and the salt is only
   in that file. The coach reads it to describe your habits to the AI (above); nothing else sends it anywhere.
   "Delete records" removes it.

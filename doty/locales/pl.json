@@ -1309,5 +1309,16 @@
  "The plan: {made} of {total} milestones made.": "Plan: osiągnięto {made} z {total} kamieni milowych.",
  "Remember your games": "Zapamiętuj swoje gry",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Krótkie podsumowanie każdej ukończonej gry (bez ID meczu i nazwy) na tym PC oraz raz dziennie twoja publiczna historia meczów z OpenDota, żeby trener znał twoje nawyki. Usuń zapisy usuwa też to.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Jak wygrać tę grę, cel na teraz i kilka kamieni milowych, spisane na starcie i za każdym razem, gdy gra się zmienia. Każde spojrzenie pilnuje, byś trzymał się planu. Około 10 centów za grę."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Jak wygrać tę grę, cel na teraz i kilka kamieni milowych, spisane na starcie i za każdym razem, gdy gra się zmienia. Każde spojrzenie pilnuje, byś trzymał się planu. Około 10 centów za grę.",
+ "All of them": "Wszystkie",
+ "Keep post-game reviews": "Zachowuj omówienia gier",
+ "Last 1,000 games": "Ostatnie 1000 gier",
+ "Last 200 games": "Ostatnie 200 gier",
+ "Last 50 games": "Ostatnie 50 gier",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Omówienie każdej skończonej gry, około 20 KB na grę, na tym PC. Podsumowanie na stronie Trener pokazuje najnowsze. Powyżej tej liczby najstarsze są usuwane.",
+ "Back off": "Wycofaj się",
+ "Buy": "Kup",
+ "Doty's calls: you followed {followed} of {total}.": "Polecenia Doty: wykonałeś {followed} z {total}.",
+ "Not followed: \"{call}\". You died at {when}.": "Niewykonane: \"{call}\". Zginąłeś o {when}.",
+ "Use an item": "Użyj przedmiotu"
 }

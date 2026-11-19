@@ -2528,6 +2528,10 @@ class SettingsPage(QWidget):
             row(SG.STAR, "Remember your games", "A short summary of each game you finish (no match id or name), on "
                 "this PC, and your public match history from OpenDota once a day, so the coach knows your habits. "
                 "Delete records removes it too.", self._switch(d.record, "games")),
+            row(SG.CLOCK, "Keep post-game reviews", "The review of each game you finish, about 20 KB each, on this "
+                "PC. The Coach page's recap shows the latest. The oldest go beyond this many.",
+                self._combo(d.record, "keep_reviews", [(50, "Last 50 games"), (200, "Last 200 games"),
+                                                       (1000, "Last 1,000 games"), (0, "All of them")])),
             row(SG.VIDEO, "Capture matches", self._capture_hint(), self._capture_row(d), [("capture", "enabled")]),
         ]))
 

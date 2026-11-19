@@ -1308,5 +1308,16 @@
  "The plan: {made} of {total} milestones made.": "Kế hoạch: đạt {made} trên {total} cột mốc.",
  "Remember your games": "Ghi nhớ các trận của bạn",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Bản tóm tắt ngắn mỗi trận bạn chơi xong (không có ID trận hay tên) trên máy này, và lịch sử trận công khai từ OpenDota mỗi ngày một lần, để HLV biết thói quen của bạn. Xóa bản ghi cũng xóa phần này.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cách thắng trận này, mục tiêu lúc này và vài cột mốc, viết lúc bắt đầu và mỗi khi trận đấu thay đổi. Mỗi lần xem đều giữ bạn theo kế hoạch. Khoảng 10 xu mỗi trận."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cách thắng trận này, mục tiêu lúc này và vài cột mốc, viết lúc bắt đầu và mỗi khi trận đấu thay đổi. Mỗi lần xem đều giữ bạn theo kế hoạch. Khoảng 10 xu mỗi trận.",
+ "All of them": "Tất cả",
+ "Keep post-game reviews": "Giữ bài đánh giá sau trận",
+ "Last 1,000 games": "1.000 trận gần nhất",
+ "Last 200 games": "200 trận gần nhất",
+ "Last 50 games": "50 trận gần nhất",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Bài đánh giá của mỗi trận bạn chơi xong, khoảng 20 KB mỗi trận, trên PC này. Tóm tắt ở trang HLV hiển thị bài mới nhất. Vượt quá số này thì bài cũ nhất bị xóa.",
+ "Back off": "Rút lui",
+ "Buy": "Mua",
+ "Doty's calls: you followed {followed} of {total}.": "Lời nhắc của Doty: bạn làm theo {followed}/{total}.",
+ "Not followed: \"{call}\". You died at {when}.": "Không làm theo: \"{call}\". Bạn chết lúc {when}.",
+ "Use an item": "Dùng vật phẩm"
 }

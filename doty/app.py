@@ -112,6 +112,7 @@ class Doty:
         # The post-game review: deaths and what led to them, item timings, farm pace, three things to work on.
         self.review = MatchRecorder(self.kb)
         self.review.remember_games = cfg.record.games
+        self.review.keep_reviews = max(0, int(cfg.record.keep_reviews))
         if cfg.record.games:  # your games (knowledge/games.py), read by the coach for its profile of you
             from .knowledge import games as gameslib
 

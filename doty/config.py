@@ -285,6 +285,9 @@ class RecordConfig:
     # Your games (knowledge/games.py): a short summary of every game you finish (no match id, account or name), and
     # your public match history from OpenDota once a day, so the coach knows your habits. Kept with "Delete records".
     games: bool = True
+    # Post-game reviews (review.py, %LOCALAPPDATA%\Doty\reviews): about 20 KB a game; the oldest go beyond this
+    # many. 0 = keep them all.
+    keep_reviews: int = 200
 
 
 @dataclass

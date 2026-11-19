@@ -1308,5 +1308,16 @@
  "The plan: {made} of {total} milestones made.": "แผน: ทำได้ {made} จาก {total} หมุดหมาย",
  "Remember your games": "จำเกมของคุณ",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "สรุปสั้น ๆ ของทุกเกมที่คุณเล่นจบ (ไม่มี match id หรือชื่อ) เก็บไว้ในพีซีนี้ และประวัติแมตช์สาธารณะจาก OpenDota วันละครั้ง เพื่อให้โค้ชรู้นิสัยการเล่นของคุณ ลบบันทึกจะลบส่วนนี้ด้วย",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "วิธีชนะเกมนี้ เป้าหมายตอนนี้ และหมุดหมายไม่กี่ข้อ เขียนตอนเริ่มและทุกครั้งที่เกมเปลี่ยน ทุกครั้งที่ดูจะคอยให้คุณทำตามแผน ราว 10 เซนต์ต่อเกม"
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "วิธีชนะเกมนี้ เป้าหมายตอนนี้ และหมุดหมายไม่กี่ข้อ เขียนตอนเริ่มและทุกครั้งที่เกมเปลี่ยน ทุกครั้งที่ดูจะคอยให้คุณทำตามแผน ราว 10 เซนต์ต่อเกม",
+ "All of them": "ทั้งหมด",
+ "Keep post-game reviews": "เก็บรีวิวหลังเกม",
+ "Last 1,000 games": "1,000 เกมล่าสุด",
+ "Last 200 games": "200 เกมล่าสุด",
+ "Last 50 games": "50 เกมล่าสุด",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "รีวิวของทุกเกมที่คุณเล่นจบ ประมาณเกมละ 20 KB เก็บไว้ในพีซีเครื่องนี้ สรุปในหน้าโค้ชจะแสดงอันล่าสุด เมื่อเกินจำนวนนี้ อันที่เก่าที่สุดจะถูกลบ",
+ "Back off": "ถอย",
+ "Buy": "ซื้อ",
+ "Doty's calls: you followed {followed} of {total}.": "คำสั่งของ Doty: คุณทำตาม {followed} จาก {total}",
+ "Not followed: \"{call}\". You died at {when}.": "ไม่ได้ทำตาม: \"{call}\" คุณตายตอน {when}",
+ "Use an item": "ใช้ไอเทม"
 }

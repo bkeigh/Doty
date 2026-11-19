@@ -1308,5 +1308,16 @@
  "The plan: {made} of {total} milestones made.": "Rencana: {made} dari {total} target tercapai.",
  "Remember your games": "Ingat game-gamemu",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Ringkasan singkat setiap game yang kamu selesaikan (tanpa ID match atau nama), di PC ini, dan riwayat match publikmu dari OpenDota sekali sehari, agar coach tahu kebiasaanmu. Hapus rekaman juga menghapusnya.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cara memenangkan game ini, tujuan saat ini, dan beberapa target, ditulis di awal dan setiap kali game berubah. Setiap tinjauan menjagamu tetap pada rencana. Sekitar 10 sen per game."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cara memenangkan game ini, tujuan saat ini, dan beberapa target, ditulis di awal dan setiap kali game berubah. Setiap tinjauan menjagamu tetap pada rencana. Sekitar 10 sen per game.",
+ "All of them": "Semua",
+ "Keep post-game reviews": "Simpan ulasan pasca-game",
+ "Last 1,000 games": "1.000 game terakhir",
+ "Last 200 games": "200 game terakhir",
+ "Last 50 games": "50 game terakhir",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Ulasan setiap game yang kamu selesaikan, sekitar 20 KB masing-masing, di PC ini. Rekap di halaman Coach menampilkan yang terbaru. Yang terlama dihapus jika melebihi jumlah ini.",
+ "Back off": "Mundur",
+ "Buy": "Beli",
+ "Doty's calls: you followed {followed} of {total}.": "Panggilan Doty: kamu ikuti {followed} dari {total}.",
+ "Not followed: \"{call}\". You died at {when}.": "Tidak diikuti: \"{call}\". Kamu mati di {when}.",
+ "Use an item": "Pakai item"
 }

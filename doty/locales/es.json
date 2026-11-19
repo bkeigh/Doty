@@ -1309,5 +1309,16 @@
  "The plan: {made} of {total} milestones made.": "El plan: {made} de {total} hitos cumplidos.",
  "Remember your games": "Recordar tus partidas",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Un breve resumen de cada partida que terminas (sin ID de partida ni nombre), en este PC, y tu historial público de OpenDota una vez al día, para que el coach conozca tus hábitos. Borrar registros también lo elimina.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cómo se gana esta partida, el objetivo de ahora y unos hitos, escritos al empezar y cada vez que la partida cambia. Cada mirada te mantiene en él. Unos 10 céntimos por partida."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Cómo se gana esta partida, el objetivo de ahora y unos hitos, escritos al empezar y cada vez que la partida cambia. Cada mirada te mantiene en él. Unos 10 céntimos por partida.",
+ "All of them": "Todas",
+ "Keep post-game reviews": "Guardar los análisis de partida",
+ "Last 1,000 games": "Últimas 1.000 partidas",
+ "Last 200 games": "Últimas 200 partidas",
+ "Last 50 games": "Últimas 50 partidas",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "El análisis de cada partida que terminas, unos 20 KB cada uno, en este PC. El resumen de la página Coach muestra el más reciente. Al pasar de esta cantidad, se borran los más antiguos.",
+ "Back off": "Retirarse",
+ "Buy": "Comprar",
+ "Doty's calls: you followed {followed} of {total}.": "Avisos de Doty: seguiste {followed} de {total}.",
+ "Not followed: \"{call}\". You died at {when}.": "No lo seguiste: \"{call}\". Moriste a las {when}.",
+ "Use an item": "Usar un objeto"
 }

@@ -1308,5 +1308,16 @@
  "The plan: {made} of {total} milestones made.": "Ang plano: {made} sa {total} milestone ang naabot.",
  "Remember your games": "Tandaan ang mga laro mo",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Maikling buod ng bawat larong natapos mo (walang match id o pangalan), sa PC na ito, at ang pampublikong match history mo mula sa OpenDota minsan sa isang araw, para alam ng coach ang mga gawi mo. Tinatanggal din ito ng Burahin ang mga record.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Paano mapapanalo ang larong ito, ang layunin ngayon at ilang milestone, isinusulat sa simula at tuwing nagbabago ang laro. Bawat tingin ay ibinabalik ka rito. Mga 10 sentimo bawat laro."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Paano mapapanalo ang larong ito, ang layunin ngayon at ilang milestone, isinusulat sa simula at tuwing nagbabago ang laro. Bawat tingin ay ibinabalik ka rito. Mga 10 sentimo bawat laro.",
+ "All of them": "Lahat",
+ "Keep post-game reviews": "Itago ang mga post-game review",
+ "Last 1,000 games": "Huling 1,000 laro",
+ "Last 200 games": "Huling 200 laro",
+ "Last 50 games": "Huling 50 laro",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Ang review ng bawat larong natapos mo, mga 20 KB bawat isa, sa PC na ito. Ipinapakita ng recap sa Coach page ang pinakabago. Binubura ang pinakaluma kapag lumampas dito.",
+ "Back off": "Umatras",
+ "Buy": "Bumili",
+ "Doty's calls: you followed {followed} of {total}.": "Mga tawag ni Doty: sinunod mo ang {followed} sa {total}.",
+ "Not followed: \"{call}\". You died at {when}.": "Hindi sinunod: \"{call}\". Namatay ka sa {when}.",
+ "Use an item": "Gumamit ng item"
 }

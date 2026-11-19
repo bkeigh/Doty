@@ -1308,5 +1308,16 @@
  "The plan: {made} of {total} milestones made.": "Der Plan: {made} von {total} Meilensteinen geschafft.",
  "Remember your games": "Deine Spiele merken",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Eine kurze Zusammenfassung jedes beendeten Spiels (ohne Match-ID oder Namen) auf diesem PC und einmal täglich deine öffentliche Spielhistorie von OpenDota, damit der Coach deine Gewohnheiten kennt. Aufzeichnungen löschen entfernt sie ebenfalls.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Wie dieses Spiel gewonnen wird, das Ziel für jetzt und ein paar Meilensteine – zu Beginn geschrieben und immer, wenn sich das Spiel ändert. Jeder Blick hält dich daran. Etwa 10 Cent pro Spiel."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Wie dieses Spiel gewonnen wird, das Ziel für jetzt und ein paar Meilensteine – zu Beginn geschrieben und immer, wenn sich das Spiel ändert. Jeder Blick hält dich daran. Etwa 10 Cent pro Spiel.",
+ "All of them": "Alle",
+ "Keep post-game reviews": "Spielauswertungen behalten",
+ "Last 1,000 games": "Letzte 1.000 Spiele",
+ "Last 200 games": "Letzte 200 Spiele",
+ "Last 50 games": "Letzte 50 Spiele",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Die Auswertung jedes Spiels, das du beendest, etwa 20 KB pro Spiel, auf diesem PC. Die Zusammenfassung auf der Coach-Seite zeigt die neueste. Darüber hinaus werden die ältesten gelöscht.",
+ "Back off": "Zurückziehen",
+ "Buy": "Kaufen",
+ "Doty's calls: you followed {followed} of {total}.": "Dotys Ansagen: {followed} von {total} befolgt.",
+ "Not followed: \"{call}\". You died at {when}.": "Nicht befolgt: \"{call}\". Du bist um {when} gestorben.",
+ "Use an item": "Item benutzen"
 }

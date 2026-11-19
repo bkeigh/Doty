@@ -845,6 +845,11 @@ class CoachPage(QWidget):
         self.recap_plan.setStyleSheet("font-size: 10.5pt;")
         self.recap_plan.hide()
         detail.addWidget(self.recap_plan)
+        self.recap_follow = label("", wrap=True)  # Doty's calls: how many you followed (follow.py)
+        self.recap_follow.setTextFormat(Qt.RichText)
+        self.recap_follow.setStyleSheet("font-size: 10.5pt;")
+        self.recap_follow.hide()
+        detail.addWidget(self.recap_follow)
         # From the post-game review (review.py), most useful first: what to work on, each death with its likely
         # cause, your core items; then the moments Doty noticed.
         self.recap_focus_head = label("WHAT TO WORK ON", "eyebrow")
@@ -1089,6 +1094,30 @@ class CoachPage(QWidget):
         head = tr("The plan: {made} of {total} milestones made.", made=made, total=len(ms))
         return f"{head}<br>{'&nbsp;&nbsp; '.join(rows)}"
 
+    FOLLOW_KINDS = {"retreat": "Back off", "use": "Use an item", "buy": "Buy", "skill": "Skill points"}
+    FOLLOW_GOOD = 0.7  # this share of the calls followed or more: green
+
+    @classmethod
+    def follow_html(cls, review) -> str:
+        """"Doty's calls: you followed 5 of 8." with each kind's count, then each call you didn't follow that a death
+        came soon after ('' when no call was judged)."""
+        from ..review import follow_summary
+
+        s = follow_summary(review)
+        if not s["calls"]:
+            return ""
+        color = theme.GREEN if s["followed"] >= cls.FOLLOW_GOOD * s["calls"] else theme.AMBER
+        head = tr("Doty's calls: you followed {followed} of {total}.", followed=s["followed"], total=s["calls"])
+        kinds = " · ".join(tr("{what} {followed}/{total}", what=tr(cls.FOLLOW_KINDS[k]), followed=f, total=n)
+                           for k, (n, f) in s["by"].items())
+        out = (f'<span style="color:{color}; font-weight:800">{_html(head)}</span>'
+               f'&nbsp;&nbsp;<span style="color:{theme.MUTED}">{_html(kinds)}</span>')
+        for call, died in s["costly"][:3]:
+            what = tr('Not followed: "{call}". You died at {when}.', call=call["text"], when=mmss(died))
+            out += (f'<div style="margin-top:4px"><span style="color:{theme.RED}; font-weight:700">'
+                    f'{mmss(call["clock"])}</span>&nbsp;&nbsp;{_html(what)}</div>')
+        return out
+
     @staticmethod
     def practice_html(p: dict) -> str:
         """"Focus: Last hits at 10:00 — 38 (target 45). Last five: 29, 31, 30, 36, 38." with the number green when
@@ -1169,6 +1198,9 @@ class CoachPage(QWidget):
         plan_html = self.plan_html(plan) if plan else ""
         self.recap_plan.setVisible(bool(plan_html))
         self.recap_plan.setText(plan_html)
+        follow_html = self.follow_html(rv) if rv is not None else ""
+        self.recap_follow.setVisible(bool(follow_html))
+        self.recap_follow.setText(follow_html)
         if rv is None:
             self.recap_coach.hide()
         focus = rv.focus if rv is not None else []
@@ -1200,7 +1232,7 @@ class CoachPage(QWidget):
         if len(deaths) > 6:
             rows.append(f'<div style="color:{theme.MUTED}">and {len(deaths) - 6} more</div>')
         self.recap_deaths.setText("".join(rows))
-        self.recap_detail.setVisible(bool(lines or practice or plan_html or focus or pace or deaths))
+        self.recap_detail.setVisible(bool(lines or practice or plan_html or follow_html or focus or pace or deaths))
         self.recap_ask.setVisible(rv is not None and self._coach_ok)
 
     @staticmethod

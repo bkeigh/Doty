@@ -46,6 +46,7 @@ RECENT = 10  # a habit's "lately": the last this many games it was measured in
 MIN_GAMES = 3  # fewer measured games than this: the habit isn't said
 BACKFILL_EVERY_S = 24 * 3600
 BACKFILL_LIMIT = 500
+FOLLOW_MIN_CALLS = 2  # a game with fewer judged calls says too little about how often you follow them
 EARLY_S = 600  # a death before 10:00 (a Turbo game's 5:00) is an early death
 OPENDOTA_FIELDS = ("hero_id", "game_mode", "radiant_win", "player_slot", "duration", "kills", "deaths", "assists",
                    "start_time", "last_hits", "gold_per_min", "xp_per_min", "lane_role")
@@ -138,6 +139,9 @@ def entry_from_review(review: "Review", enemies: list[int] | None = None) -> dic
     if review.demo or review.won is None or not review.hero_id:
         return None
     milestones = [m for m in (review.plan or {}).get("milestones") or [] if isinstance(m, dict)]
+    from ..review import follow_summary
+
+    calls = follow_summary(review)
     return {
         "when": int(review.saved_at or time.time()), "source": "doty", "mode": review.mode or "normal",
         "hero_id": int(review.hero_id), "role": review.role or "", "won": bool(review.won),
@@ -150,6 +154,8 @@ def entry_from_review(review: "Review", enemies: list[int] | None = None) -> dic
            if review.practice else {}),
         **({"plan": {"made": sum(m.get("state") == "done" for m in milestones), "total": len(milestones)}}
            if milestones else {}),
+        **({"calls": {"n": calls["calls"], "followed": calls["followed"], "died": calls["died"],
+                      "by": calls["by"]}} if calls["calls"] else {"calls": {"n": 0}}),
     }
 
 
@@ -245,8 +251,20 @@ def habits(games_: list[dict[str, Any]], mode: str, role: str = "") -> list[dict
                             for g in watched])
     lh = [float(g["lh10"]) for g in same if isinstance(g.get("lh10"), (int, float))]
     habit("lh10", f"last hits at {early // 60}:00", lh, lower_is_better=False)
+    # Doty's calls (follow.py), from the games that judged them: the share followed, and deaths soon after one
+    # that wasn't.
+    judged = [g["calls"] for g in watched if isinstance(g.get("calls"), dict)]
+    habit("follow", "% of Doty's calls followed",
+          [100.0 * c.get("followed", 0) / c["n"] for c in judged if int(c.get("n") or 0) >= FOLLOW_MIN_CALLS],
+          lower_is_better=False)
+    habit("ignored_died", "deaths soon after a call from Doty they didn't follow",
+          [float(c.get("died") or 0) for c in judged])
     # The costliest first: a death habit by how often it happens; last hits after them.
     out.sort(key=lambda h: (not h["lower_is_better"], -(h["rate"] or 0)))
+    # ("died within 20 s of a warning" says less than "didn't follow the call, then died": once both are
+    # measured, the second stands for both)
+    if any(h["key"] == "ignored_died" for h in out):
+        out = [h for h in out if h["key"] != "after_warning"]
     return out
 
 
@@ -290,8 +308,9 @@ def profile_text(games_: list[dict[str, Any]], mode: str, hero_id: int = 0, role
                      f"{_pct(hero['wins'], hero['games'])}" + (f", {hero['deaths']} deaths a game" if hero["deaths"]
                                                                 is not None else "") + ".")
     found = habits(games_, mode, role)
-    shown = [h for h in found if h["key"] != "lh10" and (h["rate"] or 0) > 0][:top]
+    shown = [h for h in found if h["lower_is_better"] and (h["rate"] or 0) > 0][:top]
     lh = next((h for h in found if h["key"] == "lh10"), None)
+    follow = next((h for h in found if h["key"] == "follow"), None)
     if shown:
         parts = []
         for h in shown:
@@ -301,6 +320,9 @@ def profile_text(games_: list[dict[str, Any]], mode: str, hero_id: int = 0, role
     if lh:
         change = "" if lh["before"] is None else f" (was {lh['before']}, {lh['trend']})"
         lines.append(f"- Average {lh['text']}: {lh['rate']}{change}.")
+    if follow:
+        change = "" if follow["before"] is None else f" (was {follow['before']}%, {follow['trend']})"
+        lines.append(f"- Followed {follow['rate']}% of Doty's calls (back off, use an item, buy, skill){change}.")
     for e, v in list(rec["vs"].items())[:5]:
         lines.append(f"- Against {name(e)}: {v['games']} game{'s' if v['games'] != 1 else ''}, won "
                      f"{_pct(v['wins'], v['games'])}" + (f", {v['deaths']} deaths a game" if v["deaths"] is not None

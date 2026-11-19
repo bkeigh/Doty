@@ -1309,5 +1309,16 @@
  "The plan: {made} of {total} milestones made.": "プラン：マイルストーン{total}個中{made}個を達成。",
  "Remember your games": "自分の試合を覚えておく",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "終えた試合ごとの短い要約（マッチIDや名前なし）をこのPCに保存し、1日1回OpenDotaから公開の試合履歴を読み込みます。コーチがあなたの癖を知るためです。「記録を削除」でこれも消えます。",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "この試合の勝ち方、今の目標、いくつかのマイルストーン。開始時と試合が動くたびに書き直します。毎回の確認でプランに沿わせます。1試合約10セント。"
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "この試合の勝ち方、今の目標、いくつかのマイルストーン。開始時と試合が動くたびに書き直します。毎回の確認でプランに沿わせます。1試合約10セント。",
+ "All of them": "すべて",
+ "Keep post-game reviews": "試合後の振り返りを保存",
+ "Last 1,000 games": "直近1,000試合",
+ "Last 200 games": "直近200試合",
+ "Last 50 games": "直近50試合",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "終えた試合ごとの振り返り（1試合あたり約20 KB）をこのPCに保存します。コーチページの振り返りには最新のものが表示されます。この数を超えると古いものから削除されます。",
+ "Back off": "下がる",
+ "Buy": "購入",
+ "Doty's calls: you followed {followed} of {total}.": "Dotyの指示：{total}回中{followed}回従いました。",
+ "Not followed: \"{call}\". You died at {when}.": "従わなかった指示：「{call}」。{when}に死亡しました。",
+ "Use an item": "アイテムを使う"
 }

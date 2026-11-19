@@ -46,10 +46,10 @@ class UnspentSkillPoint(Rule):
             if nxt:  # the pro order this patch, from where you are now
                 name = kb.ability_name(nxt)
                 yield Advice(f"Skill point: take {name}", Priority.NORMAL, "progression",
-                             key="skill_point", speech=f"Level {name}")
+                             key="skill_point", speech=f"Level {name}", ask="skill")
             else:
                 yield Advice("Unspent skill point", Priority.NORMAL, "progression",
-                             key="skill_point", speech="Level a skill")
+                             key="skill_point", speech="Level a skill", ask="skill")
 
 
 # The basics, said once each for a player new to Dota (level "new"), at a calm moment early in their game.

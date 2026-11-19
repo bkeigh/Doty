@@ -91,7 +91,7 @@ announced in Turbo, because its time there isn't in a source Doty can cite.
 |---|---|---|---|
 | 2.1 | **(Built 2026-11-13 as "your games", `knowledge/games.py`.) A player record across your last 20 games,** per hero and per mode: deaths by phase, deaths without a TP scroll, deaths alone past the river, deaths within seconds of a warning, gold in your pocket when you died, save items ready and never pressed, item timings, last hits at 5 and 10 minutes | Most of this is already computed per game and then forgotten | M |
 | 2.2 | **One focus per game.** Doty picks your biggest leak, gives it a number ("never past the river without a TP: last game 4 times"), says it before the game, favours it during, and grades it after | The same method the bot used: one skill, one number | M |
-| 2.3 | **Follow-through.** For each call, did you do it, and what happened next? Shown in the recap ("you followed 5 of 8 calls; the 3 you didn't cost 2 deaths") | Finding 3. Also the raw material for Phase 3 | M |
+| 2.3 | **(Built 2026-11-17, `follow.py`.) Follow-through.** For each call, did you do it, and what happened next? Shown in the recap ("you followed 5 of 8 calls; the 3 you didn't cost 2 deaths") | Finding 3. Also the raw material for Phase 3 | M |
 | 2.4 | **A richer review from the parsed match** (who killed you and with what, purchase times, fights) | "You died three times to Lion's Blink-Hex after he finished Blink at 9:40" beats "you died three times". Whether Turbo games can be parsed on request needs checking | M |
 | 2.5 | **Draft suggestions from your own heroes first.** Today the top suggestion for a Spirit Breaker player is Shadow Fiend | A counter you can't play isn't a counter | S |
 

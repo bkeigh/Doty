@@ -387,8 +387,21 @@ Details in `ARCHITECTURE.md` ("The match plan and your games"). This is `NEXT_PL
 - Tests: `tests/test_match_plan.py`, `tests/test_your_games.py`.
 
 Not yet: a real game with the plan on (whether the milestones the model picks are well judged, and its cost);
-the Profile page showing your habits; follow-through (`NEXT_PLAN.md` 2.3: did you do what each call said, and
-what happened next), which would let "your games" learn which advice works for you.
+the Profile page showing your habits.
+
+## Built in the fifteenth pass (follow-through; 2026-11-17)
+
+- **Did you do what Doty said?** (`follow.py`, `NEXT_PLAN.md` 2.3) Each call the game data can check (back off,
+  use an item, buy an item, spend a skill point; from the rules and from the coach's own words) is judged from the
+  updates after it. The recap says "Doty's calls: you followed 5 of 8", by kind, and each call you didn't follow
+  that a death came soon after. "Ask Doty about this game" is told the same, and it becomes a thing to work on.
+- **Your games learn it:** the share of calls you follow and the deaths soon after one you didn't are two more
+  habits with their trend, and the coach reads them in the match brief.
+- **Keep post-game reviews** (Settings > Advanced): the last 50, 200 (the default), 1,000 or all.
+- Tests: `tests/test_follow.py`.
+
+Not yet: whether the windows (5 s to press an item, 8 s and 600 units to back off) fit real games; calls the
+game data can't check (push, group, smoke, ward) aren't judged.
 
 ## Linux (partly done, November 2026: built and tested on Windows, not yet run on a Linux desktop)
 

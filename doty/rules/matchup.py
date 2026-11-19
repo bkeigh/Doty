@@ -205,7 +205,7 @@ class PickOff(Rule):
         deep = pos is not None and ((pos[0] + pos[1]) if team == "radiant" else -(pos[0] + pos[1])) > self.DEEP
         if self._moment(mem, "team_down_open", allies >= 2 and deep):
             yield Advice(f"{allies} of your team are dead and you're on their side: back off", Priority.HIGH,
-                         "survival", key=f"team_down@{s.clock}", speech=TEAM_DOWN_LINE)
+                         "survival", key=f"team_down@{s.clock}", speech=TEAM_DOWN_LINE, ask="retreat")
 
 
 def rules() -> list[Rule]:

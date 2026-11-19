@@ -107,7 +107,7 @@ class SaveItems(Rule):
         why = f"{lost:.0%} HP lost in 2 s" if hurt else "silenced"
         name = ctx.kb.item_name(item) if ctx.kb else item.removeprefix("item_").replace("_", " ").title()
         yield Advice(f"{name} is ready: use it ({why})", Priority.CRITICAL, "survival",
-                     key=f"save@{s.clock}", speech=line, ttl_s=4)
+                     key=f"save@{s.clock}", speech=line, ttl_s=4, ask=f"use:{item}")
 
 
 # Heroes whose own spells spend their health in big steps (Burning Spears, Sunder, Sun Ray, Blast Off): a
@@ -133,7 +133,7 @@ class LowHp(Rule):
         lost = -ctx.store.hp_trend(2.0)
         if s.hp_pct <= ctx.cfg.low_hp_pct and lost >= 0.05:
             yield Advice(f"Low HP ({s.hp_pct:.0%}) and dropping — back off", Priority.CRITICAL,
-                         "survival", key="low_hp", speech="Back off, low HP", ttl_s=4)
+                         "survival", key="low_hp", speech="Back off, low HP", ttl_s=4, ask="retreat")
         elif lost >= BURST and s.hp_pct <= BURST_BELOW and s.hero_name not in SELF_HURT:
             # Once per fight, like the save calls, and not on top of one ("BKB now", then "Get out now"). Not
             # while you can't act on it (stunned, hexed), nor under spell immunity, where you chose to stay in.
@@ -143,7 +143,7 @@ class LowHp(Rule):
                 return
             ctx.mem["burst_call_t"] = now
             yield Advice(f"{lost:.0%} of your HP gone in 2 seconds — get out before the next hit", Priority.CRITICAL,
-                         "survival", key="low_hp", speech="Get out now", ttl_s=4)
+                         "survival", key="low_hp", speech="Get out now", ttl_s=4, ask="retreat")
 
 
 class MissingTp(Rule):
@@ -158,7 +158,7 @@ class MissingTp(Rule):
             return
         if s.gold >= TP_COST:
             yield Advice("No TP scroll — buy one", Priority.NORMAL, "survival",
-                         key="missing_tp", speech="Buy a TP scroll")
+                         key="missing_tp", speech="Buy a TP scroll", ask="buy:item_tpscroll")
 
 
 class DeathWatch(Rule):
@@ -240,7 +240,7 @@ class GankRisk(Rule):
         night = "" if s.daytime else " at night"
         speech = "Head back, no TP ready" if no_escape else "Head back, you're low"
         yield Advice(f"Deep on their side{night} with {why} — ward or head back", Priority.NORMAL, "survival",
-                     key="gank_risk", speech=speech)
+                     key="gank_risk", speech=speech, ask="retreat")
 
 
 def rules() -> list[Rule]:

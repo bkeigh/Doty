@@ -1309,5 +1309,16 @@
  "The plan: {made} of {total} milestones made.": "플랜: 마일스톤 {total}개 중 {made}개 달성.",
  "Remember your games": "내 게임 기억하기",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "끝낸 게임마다 짧은 요약(매치 ID나 이름 없음)을 이 PC에 저장하고, 하루 한 번 OpenDota에서 공개 매치 기록을 읽어 코치가 당신의 습관을 알게 합니다. 기록 삭제를 누르면 이것도 지워집니다.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "이 게임을 이기는 방법, 지금의 목표, 몇 가지 마일스톤을 시작할 때와 게임이 바뀔 때마다 씁니다. 매번 확인할 때 플랜을 지키게 합니다. 게임당 약 10센트."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "이 게임을 이기는 방법, 지금의 목표, 몇 가지 마일스톤을 시작할 때와 게임이 바뀔 때마다 씁니다. 매번 확인할 때 플랜을 지키게 합니다. 게임당 약 10센트.",
+ "All of them": "전부",
+ "Keep post-game reviews": "게임 후 리뷰 보관",
+ "Last 1,000 games": "최근 1,000게임",
+ "Last 200 games": "최근 200게임",
+ "Last 50 games": "최근 50게임",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "끝낸 게임마다의 리뷰(게임당 약 20 KB)를 이 PC에 보관합니다. 코치 페이지의 요약에는 최신 리뷰가 표시됩니다. 이 개수를 넘으면 오래된 것부터 삭제됩니다.",
+ "Back off": "후퇴",
+ "Buy": "구매",
+ "Doty's calls: you followed {followed} of {total}.": "Doty의 콜: {total}개 중 {followed}개를 따랐습니다.",
+ "Not followed: \"{call}\". You died at {when}.": "따르지 않음: \"{call}\". {when}에 사망했습니다.",
+ "Use an item": "아이템 사용"
 }

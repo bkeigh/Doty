@@ -171,8 +171,9 @@ overlay and in the tray: an eye while Doty watches, turning arrows while it wait
     Steam launch option, your AI key (or "Not now"), a free natural voice, and a demo match.
   - **Before a match:** your last game's recap (result, K/D/A, what Doty noticed) with the post-game
     review: up to three things to work on, each death with what likely led to it (low HP in a fight, no
-    TP, deep on their side, right after a warning), your core items against when your hero's players
-    usually have them, and **Ask Doty about this game**. Then a box to plan
+    TP, deep on their side, right after a warning), how many of Doty's calls you followed (back off, use
+    an item, buy, skill point) and the deaths that came soon after one you didn't, your core items against
+    when your hero's players usually have them, and **Ask Doty about this game**. Then a box to plan
     your next hero, and the keys to remember.
   - **Hero selection:** the top cores and supports against their lineup, and the lineup's score.
   - **In a match:** laid out like a broadcast. The top bar carries the match (LIVE, your team, day or
@@ -503,6 +504,7 @@ Copy `doty.example.toml` to `doty.toml` and edit it. The main knobs:
 - `overlay.mark_width` and `overlay.mark_opacity`: the drawings' line (2 px at 1080p) and how solid it is (0.65).
 - `app.study`: study heroes' public statistics in the background (on). `record.enabled`: keep a record of each
   match on this PC (on; `record.keep_matches`, `record.keep_mb`). [SECURITY.md](SECURITY.md) says what's in it.
+  `record.keep_reviews`: how many post-game reviews to keep (200; 0 = all).
 
 After changing `[gsi]`, re-run `doty install` and restart Dota.
 

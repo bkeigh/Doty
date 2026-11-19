@@ -1309,5 +1309,16 @@
  "The plan: {made} of {total} milestones made.": "Le plan : {made} jalons atteints sur {total}.",
  "Remember your games": "Se souvenir de tes parties",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "Un court résumé de chaque partie terminée (sans identifiant de match ni nom), sur ce PC, et ton historique public OpenDota une fois par jour, pour que le coach connaisse tes habitudes. Supprimer les enregistrements l'efface aussi.",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Comment cette partie se gagne, l'objectif du moment et quelques jalons, écrits au début et dès que la partie change. Chaque regard t'y ramène. Environ 10 centimes par partie."
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "Comment cette partie se gagne, l'objectif du moment et quelques jalons, écrits au début et dès que la partie change. Chaque regard t'y ramène. Environ 10 centimes par partie.",
+ "All of them": "Toutes",
+ "Keep post-game reviews": "Garder les bilans de partie",
+ "Last 1,000 games": "Les 1 000 dernières parties",
+ "Last 200 games": "Les 200 dernières parties",
+ "Last 50 games": "Les 50 dernières parties",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "Le bilan de chaque partie que tu termines, environ 20 Ko chacun, sur ce PC. Le récap de la page Coach montre le dernier. Au-delà de ce nombre, les plus anciens sont supprimés.",
+ "Back off": "Reculer",
+ "Buy": "Acheter",
+ "Doty's calls: you followed {followed} of {total}.": "Les appels de Doty : tu en as suivi {followed} sur {total}.",
+ "Not followed: \"{call}\". You died at {when}.": "Pas suivi : \"{call}\". Tu es mort à {when}.",
+ "Use an item": "Utiliser un objet"
 }

@@ -169,6 +169,8 @@ enabled = true
 keep_matches = 30     # the oldest go beyond this many...
 keep_mb = 200         # ...or this much in all
 folder = ""           # "" = %LOCALAPPDATA%\Doty\records
+keep_reviews = 200    # post-game reviews (%LOCALAPPDATA%\Doty\reviews, about 20 KB a game): the oldest go beyond
+                      # this many; 0 = keep them all
 
 [capture]
 # Capture mode (Settings > Advanced > Capture matches): frames of the game and its data, on this PC only, to

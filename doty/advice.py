@@ -78,6 +78,10 @@ class Advice:
     # The gate is holding it for a slot: shown, but not yet said or dropped (the session log and the match record
     # wait for the verdict, which comes as the same line sent again with `held` False).
     held: bool = False
+    # What the line asks the player to do, when the game data can tell whether they did (follow.py): "use:<item>",
+    # "retreat", "buy:<item>" or "skill"; "" = not a call that's checked (the coach's own lines are read from their
+    # words instead).
+    ask: str = ""
     recheck: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
 
     @property

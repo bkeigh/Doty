@@ -137,7 +137,20 @@ The app (`doty app`, the desktop shortcut) wraps the same engine:
 - `review.py`: the post-game review. `MatchRecorder` sees every update (before the rules) and every line Doty
   says; at post-game (or when Doty stops) it saves `%LOCALAPPDATA%\Doty\reviews\match-<id>.json` with deaths
   and their likely causes, item timings (each core item against when half the hero's players have it),
-  farm pace and three focus points. The Coach page's recap shows it.
+  farm pace and three focus points. The Coach page's recap shows it. The oldest go beyond `record.keep_reviews`
+  (200; 0 keeps them all).
+- `follow.py`: follow-through. Each line the player saw that the game data can check has a kind: "use" an item,
+  "retreat", "buy" an item or level a "skill". Rules say it in `Advice.ask` (save items, low HP, gank risk, team
+  down, TP, afford, skill point); the coach's lines are read from their words (retreat words, `buy_mentions`, an
+  item named with "use" or "now", or in a prepared call). `Watcher` (in `MatchRecorder`) takes the game as each
+  call is made and judges it on later updates: the item on cooldown or used within 5 s, 600 units closer to your
+  fountain (or a teleport, or your base) within 8 s, the item bought within 90 s (a TP within 60 s), the skill point
+  spent within 20 s. Dying first is not following; the same call again while one is watched counts once; a call
+  still inside its window when the game ends isn't judged. `summary` adds them up with the deaths soon after a call
+  that wasn't followed (20 s for use and retreat; for a TP, the next death still without one). Kept in the review
+  (`Review.calls`), shown in the recap, given to "Ask Doty about this game", made a focus point (in place of "died
+  within 20 s of a warning"), and kept in your games, where it makes two habits: the share of calls followed, and
+  deaths soon after one that wasn't.
 - `match_capture.py`: capture mode (Settings > Advanced). Frames of the game window at deaths, fights, the
   horn and every 30 s, top-bar and minimap crops, and the raw game data to `Documents\Doty\captures`, for
   calibrating the screen readers. Off by default; nothing leaves the PC.

@@ -1309,5 +1309,16 @@
  "The plan: {made} of {total} milestones made.": "计划：{total} 个里程碑完成了 {made} 个。",
  "Remember your games": "记住你的比赛",
  "A short summary of each game you finish (no match id or name), on this PC, and your public match history from OpenDota once a day, so the coach knows your habits. Delete records removes it too.": "每局打完的比赛的简短摘要（不含比赛 ID 或名字）保存在这台电脑上，并每天从 OpenDota 读取一次你的公开比赛记录，让教练了解你的习惯。“删除记录”也会删除它。",
- "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "这局怎么赢、现在的目标和几个里程碑，开局时写下，局势变化时更新。每次观察都会让你按计划走。每局约 10 美分。"
+ "How this game is won, the goal for now and a few milestones, written at the start and whenever the game changes. Every look holds you to it. About 10 cents a game.": "这局怎么赢、现在的目标和几个里程碑，开局时写下，局势变化时更新。每次观察都会让你按计划走。每局约 10 美分。",
+ "All of them": "全部",
+ "Keep post-game reviews": "保留赛后复盘",
+ "Last 1,000 games": "最近 1,000 场",
+ "Last 200 games": "最近 200 场",
+ "Last 50 games": "最近 50 场",
+ "The review of each game you finish, about 20 KB each, on this PC. The Coach page's recap shows the latest. The oldest go beyond this many.": "你打完的每场比赛的复盘，每场约 20 KB，保存在这台电脑上。教练页的复盘显示最新一场。超过这个数量时，最旧的会被删除。",
+ "Back off": "后撤",
+ "Buy": "购买",
+ "Doty's calls: you followed {followed} of {total}.": "Doty 的提示：你执行了 {total} 条中的 {followed} 条。",
+ "Not followed: \"{call}\". You died at {when}.": "没有执行：“{call}”。你在 {when} 阵亡。",
+ "Use an item": "使用物品"
 }

@@ -83,7 +83,8 @@ class AffordableBuildItem(Rule):
             secret = kb.secret_shop(now["buy"]) and not mode.turbo
             price = f"{now['buy_cost']:,}, secret shop" if secret else f"{now['buy_cost']:,}"
             yield Advice(f"Buy {part} ({price}): a part of {name}, {now['left'] - now['buy_cost']:,} "
-                         "to go after it", Priority.NORMAL, "economy", key=key, speech=f"Buy {part}")
+                         "to go after it", Priority.NORMAL, "economy", key=key, speech=f"Buy {part}",
+                         ask=f"buy:{now['buy']}")
         else:
             # How often this was really said (the engine notes each call it lets through, in "_fired").
             last = (ctx.mem.get("_fired") or {}).get(f"afford:{item}")
@@ -100,10 +101,10 @@ class AffordableBuildItem(Rule):
                 return
             if now["left"] < now["cost"]:
                 yield Advice(f"You can finish {name}: {now['left']:,} gold covers the rest", Priority.NORMAL,
-                             "economy", key=f"afford:{item}", speech=f"Finish {name}")
+                             "economy", key=f"afford:{item}", speech=f"Finish {name}", ask=f"buy:{item}")
             else:
                 yield Advice(f"You can afford {name} ({now['left']:,})", Priority.NORMAL, "economy",
-                             key=f"afford:{item}", speech=f"Buy {name}")
+                             key=f"afford:{item}", speech=f"Buy {name}", ask=f"buy:{item}")
 
 
 class StashItems(Rule):

@@ -27,6 +27,9 @@ SKIP_CALLS = {"print", "getattr", "setattr", "hasattr", "setObjectName", "setPro
               "strftime", "re", "compile", "sub", "match", "search", "fullmatch", "encode", "decode", "Signal"}
 
 
+SKIP_KEYWORDS = {"ask"}
+
+
 CSS = re.compile(r"(?<![\w-])[a-z-]+\s*:\s*[^;\"\s]+(?:\s+[^;\"\s]+){0,3}\s*;")  # "color: #fff;", "border: 1px solid x;"
 
 
@@ -79,6 +82,10 @@ def extract() -> list[str]:
                 if name in SKIP_CALLS:
                     for sub in ast.walk(node):
                         skip.add(id(sub))
+                for kw in node.keywords:  # tags for code, not text: Advice(ask="buy:item_tpscroll")
+                    if kw.arg in SKIP_KEYWORDS:
+                        for sub in ast.walk(kw.value):
+                            skip.add(id(sub))
             if isinstance(node, ast.JoinedStr):  # f-string parts are fragments, not phrases
                 for sub in ast.walk(node):
                     skip.add(id(sub))

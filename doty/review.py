@@ -25,6 +25,7 @@ from .advice import Advice, Priority
 from .config import LOG_DIR
 from .knowledge.constants import NOT_BUILD_TARGETS, Knowledge
 from .rules.base import mmss
+from . import follow as follow_lib
 from .knowledge import focus as focus_lib
 from .knowledge import mode as game_mode
 from .state import DEMO_MATCH, POST_GAME, GameStateStore, HistoryPoint, Snapshot
@@ -132,6 +133,8 @@ class Review:
     # "value", "by", "label", "state", "at"}]}, each milestone once with how it ended; {} when there was none.
     plan: dict[str, Any] = field(default_factory=dict)
     enemies: list[int] = field(default_factory=list)  # the enemy heroes' ids, once Doty knew all five (else [])
+    # Doty's calls the game data can check, each judged (follow.py): {"clock", "kind", "item", "text", "followed"}.
+    calls: list[dict[str, Any]] = field(default_factory=list)
     deaths: list[Death] = field(default_factory=list)
     lh_per_min_10: float | None = None
     benchmark_lh_per_min: float | None = None  # the hero's median over whole games (OpenDota)
@@ -257,18 +260,40 @@ def _item_point(review: Review) -> tuple[float, str] | None:
     return min(1.5, 0.5 + behind / 600), text
 
 
+def follow_summary(review: Review) -> dict[str, Any]:
+    """Doty's calls in this game added up (follow.summary): how many you followed, and the deaths soon after one
+    you didn't."""
+    return follow_lib.summary(review.calls, [d.clock for d in review.deaths],
+                              {d.clock: d.had_tp is not False for d in review.deaths})
+
+
+def _follow_point(review: Review, total: int) -> tuple[float, str] | None:
+    """Deaths soon after a call you didn't follow: the sharper form of "after_warning", which it then replaces."""
+    costly = follow_summary(review)["costly"]
+    if not costly:
+        return None
+    call, _died = costly[0]
+    return (len(costly) * CAUSE_WEIGHT["after_warning"],
+            f'{_of_deaths(len(costly), total)} came soon after a call you didn\'t follow ("{call["text"]}"): do '
+            f"what Doty says first, then look around.")
+
+
 def focus_points(review: Review) -> list[str]:
     """Up to three plain-English things to work on, the biggest first.
 
     Each death with a cause counts about one point (weighted by CAUSE_WEIGHT); a last-hit pace 10%
     under the benchmark also counts about one point, and a core item 3+ minutes behind the hero's
-    players 0.8 to 1.5 (more the later it was)."""
+    players 0.8 to 1.5 (more the later it was). Deaths soon after a call you didn't follow (follow.py) take the
+    place of "died within 20 s of a warning", which says less."""
     total = len(review.deaths)
     counts = Counter(c for d in review.deaths for c in d.causes)
+    follow_point = _follow_point(review, total)
+    if follow_point is not None:
+        counts.pop("after_warning", None)
     scored = [(n * CAUSE_WEIGHT[cause], _cause_point(cause, n, total))
               for cause, n in counts.items() if cause in CAUSE_WEIGHT]
     # (A Turbo game has no benchmark of its own yet: its farm and item pace aren't judged by a normal game's.)
-    for extra in (() if review.mode == "turbo" else (_farm_point(review), _item_point(review))):
+    for extra in (follow_point, *(() if review.mode == "turbo" else (_farm_point(review), _item_point(review)))):
         if extra:
             scored.append(extra)
     if total >= MANY_DEATHS and max(counts.values(), default=0) < total / 2:  # no single cause explains them
@@ -359,6 +384,8 @@ class MatchRecorder:
         self._enemies: list[int] = []  # the enemy heroes' ids, from the confirmed lineup
         self._minutes: list[dict[str, int]] = []
         self._deaths: list[Death] = []
+        self._last_snap: Snapshot | None = None  # the latest update with a hero: the game as a call is made
+        self._follow = follow_lib.Watcher(points=self._unspent)  # Doty's calls, and whether you did them
 
     # inputs ------------------------------------------------------------------------------------
     def on_snapshot(self, snap: Snapshot, store: GameStateStore | None = None) -> None:
@@ -381,6 +408,11 @@ class MatchRecorder:
             self._said_ids.append(adv.id)
             self._said.append({"clock": self._clock, "source": adv.source, "category": adv.category,
                                "priority": int(adv.priority), "text": adv.text})
+            if not self._ended and self._saw_game and (adv.overlay or adv.speak):  # (a line the player saw)
+                try:
+                    self._follow.call(adv, self._clock, self._last_snap, self.kb, self._hero)
+                except Exception as exc:  # the review must never break coaching
+                    print(f"[doty] post-game review couldn't note a call: {exc!r}")
 
     def finish(self) -> Review | None:
         """Write the review for the match so far. None if there's nothing to review or it's already
@@ -421,6 +453,8 @@ class MatchRecorder:
         self._check_items(snap)
         self._sample_minute(snap)
         self._watch_points(snap)
+        self._follow.update(snap, self._purchases)
+        self._last_snap = snap
         if store is not None:
             self._role = store.memory.get("role", self._role)
             plan = store.memory.get("focus_plan")
@@ -480,6 +514,7 @@ class MatchRecorder:
         self._purchases = list(old.purchases)
         self._seen_items |= {key for key, _clock in old.bought}
         self._minutes = list(old.minutes)
+        self._follow.done = [dict(c) for c in old.calls if isinstance(c, dict)]
         self._duration = max(self._duration, old.duration)
 
     def _note_end(self, snap: Snapshot) -> None:
@@ -598,11 +633,14 @@ class MatchRecorder:
             self._grade_focus(review)  # (a match cut short isn't graded: its numbers aren't the game's)
         self.last_review = review
         self.last_path = self._save(review)
+        if self.last_path is not None and self.keep_reviews > 0:
+            prune_reviews(self.out_dir, self.keep_reviews, spare=self.last_path)
         if ended and self.remember_games:
             self._remember(review)
         return review
 
     remember_games = True  # RecordConfig.games: add each finished game to your games (knowledge/games.py)
+    keep_reviews = 0  # RecordConfig.keep_reviews: the oldest reviews go beyond this many (0 = keep them all)
     games_book: Path | None = None  # (tests point it elsewhere; None = games.BOOK_FILE)
 
     def _remember(self, review: Review) -> None:
@@ -679,6 +717,7 @@ class MatchRecorder:
             role=focus_lib.role_group(self._role),
             plan={**self._plan, "milestones": [dict(m) for m in self._plan.get("milestones") or []]},
             enemies=list(self._enemies),
+            calls=self._follow.judged(),
             deaths=list(self._deaths),
             minutes=list(self._minutes),
             saved_at=time.time(),
@@ -732,6 +771,25 @@ def list_reviews(dir: Path | None = None) -> list[Path]:
         except OSError:
             continue
     return [path for *_, path in sorted(found, reverse=True)]
+
+
+def prune_reviews(dir: Path | None, keep: int, spare: Path | None = None) -> list[Path]:
+    """Delete the oldest saved reviews beyond the newest `keep` (never `spare`, the one just saved). keep <= 0
+    keeps them all. Returns the files removed."""
+    if keep <= 0:
+        return []
+    found = list_reviews(dir)
+    if spare is not None and spare in found:  # (it stays, and counts among the kept)
+        found.remove(spare)
+        keep -= 1
+    gone = []
+    for path in found[max(keep, 0):]:
+        try:
+            path.unlink()
+            gone.append(path)
+        except OSError:
+            continue
+    return gone
 
 
 def load_review(path: Path) -> Review:
@@ -803,6 +861,13 @@ def review_prompt(review: Review) -> str:
         lines.append("Items this hero's players usually buy: " + ", ".join(r.typical_items) + ".")
     lines.append(f"Deaths ({len(r.deaths)}):" if r.deaths else "Deaths: none seen.")
     lines += ["- " + _death_line(death) for death in r.deaths[:15]]
+    calls = follow_summary(r)
+    if calls["calls"]:
+        kinds = ", ".join(f"{k} {f} of {n}" for k, (n, f) in calls["by"].items())
+        lines.append(f"Doty's calls the game data could check: followed {calls['followed']} of {calls['calls']} "
+                     f"({kinds}).")
+        lines += [f'- Not followed at {mmss(c["clock"])}: "{c["text"]}"; died at {mmss(died)}.'
+                  for c, died in calls["costly"][:5]]
     if r.focus:
         lines.append("Doty's own reading, from simple rules: " + " ".join(r.focus))
     lines.append("Write three short coaching points for this player, most important first: one plain sentence "
