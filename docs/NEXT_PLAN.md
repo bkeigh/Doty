@@ -63,8 +63,8 @@ Effort: S = under a day, M = a few days, L = a week or more.
 **Status (2026-11-09):** 0.2 to 0.5 are built and tested (see "Built in the tenth pass" in `ROADMAP.md`).
 0.1 is still open: it needs one real Turbo game with capture on. Two things changed while building 0.2:
 last-hit targets in lane don't move in Turbo (the creeps are the same), so the 5:00 lane check stays and
-the 10:00/20:00 farm checks are off in Turbo until there's a Turbo benchmark; and the Tormentor isn't
-announced in Turbo, because its time there isn't in a source Doty can cite.
+the 10:00/20:00 farm checks are off in Turbo until there's a Turbo benchmark. The first Tormentor
+call now uses the [7.42 Turbo time](RESEARCH.md) of 7:30.
 
 | # | What | Why | Effort |
 |---|---|---|---|

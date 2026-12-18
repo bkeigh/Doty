@@ -151,22 +151,27 @@ Windows. It says it only looks at the screen on hotkey and never stores screensh
 Players must use **Borderless Window**. This machine is already set that way: `setting.fullscreen 0`,
 `nowindowborder 1`.
 
-## 7. Patch 7.41f timings (encoded in `doty/knowledge/timings.py`)
+## 7. Patch 7.42 timings (encoded in `doty/knowledge/timings.py`)
+
+Re-checked 2026-11-18 against Valve's 7.42 patch notes (dota2.com/datafeed/patchnotes?version=7.42). 7.42
+moved the Tormentors to 15:00, cut the neutral tiers to four, made Roshan's respawn shorter with each kill and
+gave the Glyph two charges. The other rows are unchanged from 7.41f.
 
 | Objective | Timing |
 |---|---|
-| Bounty runes | 0:00 (river), then every **4:00** at the jungle spots; uncollected ones stack |
-| Water runes | 2:00, 4:00 |
-| Power rune | 6:00, then every 2:00 |
-| Shrines of Wisdom (replaced wisdom runes in 7.38) | 7:00, then every 7:00 |
-| Lotus pools | 1 per 3:00, max 6 |
-| Tormentors | first **20:00**, respawn 10:00. Day: bottom-right (Radiant) corner. Night: top-left |
-| Roshan | respawn 8–11 min. From 15:00: **top pit by day, bottom pit by night** (swapped in 7.41) |
+| [Bounty runes](https://senseos.gg/guides/dota-2/objective-timers/) | River and jungle at 0:00, then every **4:00** in the jungles. Uncollected runes stack. |
+| [Water runes](https://www.dota2.com/patches/7.29) | Both river spots at 2:00 and 4:00 |
+| [Power rune](https://liquipedia.net/dota2/Power_Rune) | One random river spot from 6:00, then every 2:00 |
+| [Shrines of Wisdom](https://www.dota2.com/patches/7.38) | Every 7:00 from 7:00. Hold the shrine for 3 seconds uncontested. |
+| [Lotus pools](https://liquipedia.net/dota2/Lotus_Pool) | One every 3:00, or 1:30 in Turbo, up to six stored |
+| [Tormentor](https://liquipedia.net/dota2/Tormentor/Changelogs) | First at **15:00** or **7:30 in Turbo**. Bottom right by day, top left at night. Each kill gives 125 gold per player plus 50 per earlier death, a Greater Horn of Battle, and a Shard from the second death. The [7.42a Horn](https://www.dota2.com/datafeed/patchnotes?language=english&version=7.42a) summons super creeps until all enemy barracks fall. |
+| Roshan | respawn base drops by 1 min with each kill, to a 5 min floor, plus up to 3 min at random (7.42; 8–11 min before). Doty's window after kill *n* is (8 − *n*)–(11 − (*n* − 1)) min, floored at 5: it spans both readings of the note until a recorded match settles it. From 15:00: **top pit by day, bottom pit by night** (swapped in 7.41) |
 | Aegis | 5:00 |
-| Neutral items (Madstone) | tiers at 0:00, 15:00, 25:00, 35:00, 60:00 |
+| Neutral items (Madstone) | four tiers (7.42): 0:00, 15:00, 30:00, 50:00; unlimited Madstones from 65:00 |
 | Neutral camps | spawn every minute from 1:00; stack-pull around x:53–x:55 |
 | Day / night | 5:00 each, day first. Roshan and Tormentors follow the *natural* cycle, not Night Stalker's |
 | Buyback | cooldown 8:00; cost ⌊200 + net worth / 13⌋ (GSI gives `buyback_cost` directly) |
+| Glyph | 2 charges, each back 6:00 after use, 7 s between uses (7.42; no longer resets when towers fall) |
 
 ## 8. Data sources
 

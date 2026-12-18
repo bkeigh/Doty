@@ -12,7 +12,7 @@
 <h3 align="center">Reads your game. Watches the map. Talks you through it.</h3>
 
 <p align="center">
-  <a href="https://dotyweb.vercel.app"><b>Website</b></a> ·
+  <a href="https://doty.pro"><b>Website</b></a> ·
   <a href="https://github.com/bkeigh/Doty/releases/latest"><b>Download</b></a> ·
   <a href="https://github.com/bkeigh/Doty/issues"><b>Report a bug</b></a>
 </p>
@@ -20,9 +20,9 @@
 ---
 
 **Doty is a free Dota 2 coach that sits next to your game and calls it.**
-It's the Dota Plus assistant plus a human coach, without either.
-
-It won't save you from a 0/7 Pudge. It *will* tell you he's coming.
+Open **Profile → Your progress** after your first complete game with Doty. See your results, pick a drill
+and ask “Am I getting better?” The [training plan](docs/COACH_PLAN.md) explains how to practise and
+what Doty can measure.
 
 ## What it says
 
@@ -270,8 +270,22 @@ usually lands). A gank warning when you cross the river with low HP or no TP, wo
 nudge while there's still time ("Shadow Blade usually lands by 25:00: you're 1,800 gold short"). For the
 first ten minutes, a laning gauge on the overlay: last hits a minute against a target for your hero. The
 enemy's usual power spikes on a card, with a heads-up shortly before the first few ("Juggernaut's Battle
-Fury usually lands by 15:00"). "Two enemies dead. Push a tower." when the top bar shows it, and "your
-team is down: back off" when you're deep on their side.
+Fury usually lands by 15:00"). A push call needs a two-hero lead, enough health and no visible local
+disadvantage. If a buyback closes the window before the call plays, Doty drops it.
+
+**See the next play.** The live strip shows two upcoming moments. Read the match time next to the
+objective and the countdown on the right. Simultaneous runes share a row. Near mid, a healthy mid
+player might see “Push mid first” while a support sees “Cover one side for mid”. During a fight,
+the timers and shopping step aside. An expiring Aegis stays visible.
+
+**Ask about the clock.** With push-to-talk enabled, ask “When’s the next power rune?” or “When’s
+Rosh back?” Simple English clock questions use the game feed directly after transcription, even
+with the AI coach off. Doty needs a recorded kill for a Roshan window and a known pickup to time
+your Aegis.
+
+**Practise one thing.** When early deaths are a recurring problem across at least three measured
+games, Doty can set a goal of one fewer death by 10:00. If your goal is last hits instead, the
+lane gauge uses the same target as your recap. Normal and Turbo history stay separate.
 
 **Colors** mean the same thing everywhere, in the window, the feed and the cards over Dota: red is act
 now, amber is coming up, cyan is the coach, green is good, grey is plain information, and gold is gold.
@@ -512,8 +526,8 @@ After changing `[gsi]`, re-run `doty install` and restart Dota.
 
 | Kind | Examples |
 |---|---|
-| Timers (fire 15 s early) | Bounty runes (0:00, then every 4:00), water runes, power runes, Shrines of Wisdom, lotus, Tormentors (with the side), neutral-item tiers, stacks (opt-in) |
-| Roshan | The respawn window from the kill, which pit he's in (day/night, 7.41), Aegis expiry warning |
+| Timers (default 15 s warning) | Bounty runes (0:00, then every 4:00), water runes, power runes, Shrines of Wisdom, lotus, first Tormentor (with the side), neutral-item tiers, stacks (opt-in) |
+| Roshan | The respawn window from the kill (shorter after each kill since 7.42), which pit he's in (day/night), Aegis expiry warning |
 | Save calls | The instant you're bursted (or silenced mid-fight), the save item you have ready: "Glimmer yourself", "BKB now", "Manta the silence"; no AI needed |
 | Survival | Low HP while losing HP, "Get out now" on a burst with no save item to press, no TP scroll, death streaks, no buyback (gold or cooldown) late |
 | Economy | The next item part by part ("Buy Ogre Axe", then "Finish Black King Bar": parts you hold count), unspent gold (buyback kept from 30:00), items stuck in the stash, shop while dead |
@@ -523,7 +537,8 @@ After changing `[gsi]`, re-run `doty install` and restart Dota.
 | Focus | One thing to practise this game, said at the horn with a target ("This game: 40 last hits by 10:00"), checked once or twice, graded in the recap with your trend |
 | Coach (Claude) | Lane plan at the horn, why you died (from your last seconds: HP, stuns, unused items), "what now?", 5-minute plan + build (with how your next item's win rate falls off the later it lands), answers to spoken questions, instant calls it prepares (back off when low, push when two are dead) |
 
-Timings are for patch **7.41f**. Update `doty/knowledge/timings.py` when Valve patches the map.
+Timings are for patch **7.42**. Update `doty/knowledge/timings.py` when Valve patches the map, and
+`GONE_ITEMS` in `doty/knowledge/constants.py` when Valve removes items.
 
 ## Tests
 
@@ -543,6 +558,12 @@ The tests cover:
 **The bench** scores what Doty says, line by line, against the game as it stood:
 `python -m doty.bench --scripted` (the demo match, rules only), `python -m doty.bench --latest` (your most
 recent match records), or a session log. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Measure local speed** with `python -m doty.bench --scripted --timings`. It feeds the demo at
+10 updates per simulated second and reports median, 95th and 99th percentile processing times.
+The first row measures rules including advice dispatch. The second also includes parsing and
+tracking. Use the same machine and knowledge cache for comparisons. AI, voice and drawing time
+are outside both measurements.
 
 ## Code signing policy
 

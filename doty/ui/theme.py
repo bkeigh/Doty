@@ -251,9 +251,14 @@ QHeaderView::section {{
 
 
 def apply(app: QApplication) -> None:
+    # The first-run language picker and the main window share one QApplication.
+    # Reinstalling an identical style repolishes every widget, including hidden ones.
+    sheet = stylesheet()
+    if app.styleSheet() == sheet:
+        return
     app.setStyle("Fusion")  # predictable base for the stylesheet on every Windows version
     app.setFont(QFont(FONT, 10.5))
-    app.setStyleSheet(stylesheet())
+    app.setStyleSheet(sheet)
 
 
 def dark_title_bar(widget) -> None:

@@ -57,7 +57,8 @@ CAUSES = {"after_warning": "died within 20 s of a warning from Doty",
           "low_hp_fight": "stayed in a fight on low HP and died",
           "no_tp": "died with no TP scroll",
           "enemy_side": "died deep on the enemy's side of the map",
-          "unspent_gold": "died holding 2,000+ unspent gold"}
+          "unspent_gold": "died holding 2,000+ unspent gold",
+          "alone": "died with no ally within a few seconds' walk"}
 
 
 # the book ----------------------------------------------------------------------------------------------------------
@@ -140,13 +141,17 @@ def entry_from_review(review: "Review", enemies: list[int] | None = None) -> dic
         return None
     milestones = [m for m in (review.plan or {}).get("milestones") or [] if isinstance(m, dict)]
     from ..review import follow_summary
+    from .focus import TOPICS
 
     calls = follow_summary(review)
+    checkpoint = TOPICS["deaths10"]
+    deaths10 = checkpoint.measure(review, checkpoint.target({}))
     return {
         "when": int(review.saved_at or time.time()), "source": "doty", "mode": review.mode or "normal",
         "hero_id": int(review.hero_id), "role": review.role or "", "won": bool(review.won),
         "duration": int(review.duration), "recorded_from": int(review.recorded_from or 0),
         "kda": list(review.kda), "lh10": review.lh_10, "gpm": int(review.gpm), "xpm": int(review.xpm),
+        "deaths10": int(deaths10) if deaths10 is not None else None,
         "deaths": [{"clock": d.clock, "causes": list(d.causes)} for d in review.deaths],
         "items": [[name, clock] for name, clock in review.items][:8],
         "enemies": [int(e) for e in enemies or review.enemies or [] if e],
@@ -228,6 +233,27 @@ def _trend(now: float | None, before: float | None, lower_is_better: bool = True
     return "better" if better else "worse"
 
 
+def _death_window(same: list[dict[str, Any]]) -> str:
+    """A recurring time to check the map, never a prediction. One vote per game per two-minute interval."""
+    lanes = [g for g in same if g.get("source") == "doty" and g.get("duration", 0) >= 600
+             and g.get("recorded_from", 0) <= 60 and isinstance(g.get("deaths"), list)
+             and len(g["deaths"]) == (g.get("kda") or [0, -1])[1]][-RECENT:]
+    if len(lanes) < MIN_GAMES:
+        return ""
+    counts = [0] * 5
+    for game in lanes:
+        clocks = [d.get("clock") for d in game["deaths"]]
+        for window in {int(c // 120) for c in clocks if isinstance(c, (int, float)) and 0 <= c < 600}:
+            counts[window] += 1
+    hits = max(counts)
+    if hits < MIN_GAMES or hits <= len(lanes) / 2:
+        return ""
+    start = 2 * counts.index(hits)
+    return (f"- In {hits} of the last {len(lanes)} observed games, this player died between {start}:00 and "
+            f"{start + 2}:00. Check vision and escape options before that window if relevant. "
+            "This doesn't predict a gank.")
+
+
 def habits(games_: list[dict[str, Any]], mode: str, role: str = "") -> list[dict[str, Any]]:
     """Each habit Doty can measure, per game: {"key", "text", "rate" (last RECENT games), "before" (the ones
     before), "trend", "games"}, the costliest first. Death habits come from the games Doty watched from the start."""
@@ -249,8 +275,9 @@ def habits(games_: list[dict[str, Any]], mode: str, role: str = "") -> list[dict
     for cause, text in CAUSES.items():
         habit(cause, text, [float(sum(cause in (d.get("causes") or []) for d in g.get("deaths") or []))
                             for g in watched])
-    lh = [float(g["lh10"]) for g in same if isinstance(g.get("lh10"), (int, float))]
-    habit("lh10", f"last hits at {early // 60}:00", lh, lower_is_better=False)
+    # This is the 10:00 scoreboard even in Turbo. EARLY_S scales the early-death window only.
+    lh = [float(g["lh10"]) for g in watched if isinstance(g.get("lh10"), (int, float))]
+    habit("lh10", "last hits at 10:00", lh, lower_is_better=False)
     # Doty's calls (follow.py), from the games that judged them: the share followed, and deaths soon after one
     # that wasn't.
     judged = [g["calls"] for g in watched if isinstance(g.get("calls"), dict)]
@@ -315,8 +342,11 @@ def profile_text(games_: list[dict[str, Any]], mode: str, hero_id: int = 0, role
         parts = []
         for h in shown:
             change = "" if h["before"] is None else f" (was {h['before']}, {h['trend']})"
-            parts.append(f"{h['text']}: {h['rate']}{change}")
-        lines.append(f"- Per game over the last {RECENT}: " + "; ".join(parts) + ".")
+            parts.append(f"{h['text']}: {h['rate']}{change} (last {min(RECENT, h['games'])})")
+        lines.append("- Per game: " + "; ".join(parts) + ".")
+    window = _death_window(_same(games_, mode, role))
+    if window:
+        lines.append(window)
     if lh:
         change = "" if lh["before"] is None else f" (was {lh['before']}, {lh['trend']})"
         lines.append(f"- Average {lh['text']}: {lh['rate']}{change}.")

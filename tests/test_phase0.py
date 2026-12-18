@@ -84,25 +84,29 @@ def test_a_mode_puts_normal_game_times_on_its_own_clock():
 # Turbo's numbers --------------------------------------------------------------------------------------------
 def test_turbo_has_its_own_spawn_table_and_roshan_timer():
     keys = {sp.key: sp for sp in timings.spawns(turbo=True)}
-    assert "tormentor" not in keys  # (its Turbo time isn't known: not announced rather than wrong)
-    assert keys["neutral_t2"].first == 450 and keys["neutral_t5"].first == 1800  # twice as fast
+    assert keys["tormentor"].first == 450 and keys["tormentor"].every is None
+    assert keys["lotus"].first == keys["lotus"].every == 90
+    assert keys["neutral_t2"].first == 450 and keys["neutral_t4"].first == 1500  # twice as fast
     assert keys["power"].first == 360 and keys["bounty"].every == 240  # runes keep their times
-    assert {sp.key for sp in timings.spawns()} - set(keys) == {"tormentor"}
-    assert timings.roshan_window(600) == (1080, 1260) and timings.roshan_window(600, turbo=True) == (840, 930)
+    assert {sp.key for sp in timings.spawns()} == set(keys)
+    assert timings.roshan_window(600) == (1020, 1260) and timings.roshan_window(600, turbo=True) == (810, 930)
     assert timings.aegis_s() == 300 and timings.aegis_s(turbo=True) == 240
 
 
 def test_the_timer_rules_follow_the_mode():
     kb, store = _kb(), GameStateStore()
-    _feed(store, 1.0, clock=1190)  # 19:50: the Tormentors are 10 s away in a normal game
+    _feed(store, 1.0, clock=890)  # 14:50: the Tormentors are 10 s away in a normal game (7.42)
     said = [a.text for a in SpawnTimer().evaluate(_ctx(store, kb))]
-    assert any("Tormentors" in t for t in said)
+    assert any("Tormentor" in t for t in said)
     store.memory["mode"] = TURBO
-    assert not any("Tormentors" in a.text for a in SpawnTimer().evaluate(_ctx(store, kb)))
-    # Roshan died at 20:00: in Turbo the window opens at 24:00, not 28:00.
-    _feed(store, 2.0, clock=1425)
+    assert not any("Tormentor" in a.text for a in SpawnTimer().evaluate(_ctx(store, kb)))
+    _feed(store, 2.0, clock=435)
+    store.memory["mode"] = TURBO
+    assert any("Tormentor" in a.text and "top-left" in a.text for a in SpawnTimer().evaluate(_ctx(store, kb)))
+    # Roshan died at 20:00: in Turbo the window opens at 23:30, not 27:00.
+    _feed(store, 2.0, clock=1395)
     store.memory["roshan_killed_clock"] = 1200
-    assert [a.speech for a in RoshanAegis().evaluate(_ctx(store, kb))] == ["Roshan can spawn in 20"]
+    assert [a.speech for a in RoshanAegis().evaluate(_ctx(store, kb))] == ["Roshan can spawn in 15"]
     store.memory["mode"] = game_mode.NORMAL
     assert not list(RoshanAegis().evaluate(_ctx(store, kb)))
 
@@ -327,8 +331,8 @@ def test_the_engine_coaches_a_turbo_game_as_turbo(tmp_path, monkeypatch):
     assert doty.kb.mode == Mode("turbo", "setting") and doty._game_view(snap)["mode"] == "turbo"
     state = prompts.state_summary(snap, doty.store, doty.kb, [])
     assert state["phase"] == "mid game" and "TURBO" in state["game_mode"]  # (11:40 is past a Turbo lane)
-    assert not any("Tormentor" in line for line in prompts.coming_up(1100, turbo=True))
-    assert any("Tormentor" in line for line in prompts.coming_up(1100))
+    assert not any("Tormentor" in line for line in prompts.coming_up(800, turbo=True))
+    assert any("Tormentor" in line for line in prompts.coming_up(800))
     assert doty._laning() is None  # the laning gauge is over by 5:00 in Turbo
     # The demo is coached as the normal game it is, whatever the setting.
     doty._on_payload(_payload(100, match="doty-sim-1"), 2.0)

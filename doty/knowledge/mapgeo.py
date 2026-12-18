@@ -10,6 +10,11 @@ friends: -10464 to 10400 on both axes since the 7.33 map). Each tower's side, la
 here from where it stands (Radiant's half is below the river diagonal, x + y < 0); the dump only says
 "tower1".."tower4". The lanes' midpoints are derived (the middle of the two tier-1 towers), not dumped.
 
+7.42 moved some of these and no 7.42 dump exists yet (checked 2026-11-18). The four mid towers are moved here
+by Valve's own note: each tier 1 about 350 units and each tier 2 about 260 units along the mid lane, away from
+Radiant's base (so the mid lane's middle moves too). The Twin Gates went to the map's top and bottom rims with no
+published position, so they are left out until a 7.42 dump has them.
+
 Left out, because the dump has nothing for them on 7.41 (rather no mark than a guessed one):
 - water runes (no rune spawner of that kind on this map), shrines (gone since 7.33), side shops;
 - the watchers (ten "lantern" entities: no reliable short names for them);
@@ -22,7 +27,7 @@ data sends a hero's position.
 
 from __future__ import annotations
 
-MAP_PATCH = "7.41"
+MAP_PATCH = "7.42"  # (the 7.41 dump, with 7.42's mid-tower move applied)
 # The world's bounds; the minimap shows this square (the dota-map-coordinates world data). If the real
 # minimap turns out to frame it differently, this is the one place to correct.
 WORLD_MIN = -10464.0
@@ -35,8 +40,8 @@ PLACES: dict[str, Pos] = {
     "radiant_top_t1": (-6336, 1856),
     "radiant_top_t2": (-6501, -872),
     "radiant_top_t3": (-6592, -3408),
-    "radiant_mid_t1": (-1544, -1408),
-    "radiant_mid_t2": (-3190, -2926),
+    "radiant_mid_t1": (-1297, -1161),  # 7.41 (-1544, -1408), moved 350 along the mid lane in 7.42
+    "radiant_mid_t2": (-3006, -2742),  # 7.41 (-3190, -2926), moved 260
     "radiant_mid_t3": (-4640, -4144),
     "radiant_bot_t1": (4860, -6379),
     "radiant_bot_t2": (-360, -6256),
@@ -46,8 +51,8 @@ PLACES: dict[str, Pos] = {
     "dire_top_t1": (-5275, 6036),
     "dire_top_t2": (-128, 6016),
     "dire_top_t3": (3552, 5776),
-    "dire_mid_t1": (524, 652),
-    "dire_mid_t2": (2496, 2112),
+    "dire_mid_t1": (771, 899),  # 7.41 (524, 652), moved 350
+    "dire_mid_t2": (2680, 2296),  # 7.41 (2496, 2112), moved 260
     "dire_mid_t3": (4272, 3759),
     "dire_bot_t1": (6269, -2240),
     "dire_bot_t2": (6400, 384),
@@ -71,7 +76,7 @@ PLACES: dict[str, Pos] = {
     "radiant_ancient": (-5920, -5352),
     "dire_ancient": (5528, 5000),
     "radiant_fountain": (-7456, -6938),
-    "dire_fountain": (7408, 6848),
+    "dire_fountain": (7194, 6638),  # 7.41 (7408, 6848); 7.42 moved it ~300 units towards Dire's Ancient
     "radiant_secret_shop": (-5080, 1948),
     "dire_secret_shop": (4886, -1208),
     # Roshan's two pits (he moves between them with day and night).
@@ -91,11 +96,9 @@ PLACES: dict[str, Pos] = {
     "tormentor_bottom": (7744, -6208),
     "outpost_top": (-4096, -448),
     "outpost_bottom": (3392, -448),
-    "twin_gate_top": (-6458, 7599),
-    "twin_gate_bottom": (6426, -7314),
     # The lanes, roughly: halfway between the two tier-1 towers.
     "top_lane": (-5806, 3946),
-    "mid_lane": (-510, -378),
+    "mid_lane": (-263, -131),
     "bot_lane": (5565, -4310),
 }
 
@@ -107,7 +110,6 @@ ALIASES: dict[str, str] = {
     "radiant_base": "radiant_ancient", "dire_base": "dire_ancient",
     "power_rune_bot": "power_rune_bottom", "roshan_bot": "roshan_bottom",
     "lotus_pool_bot": "lotus_pool_bottom", "tormentor_bot": "tormentor_bottom", "outpost_bot": "outpost_bottom",
-    "twin_gate_bot": "twin_gate_bottom",
 }
 
 

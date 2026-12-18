@@ -17,10 +17,12 @@ from ..i18n import tr
 from ..knowledge import focus as lib
 from ..knowledge import mode as game_mode
 from .base import Rule, RuleContext, mmss
+from .economy import spendable
 
 # The topics' titles as the player reads them (the same as knowledge/focus.py's, here so they're translated).
 TITLES = {
     "lh10": "Last hits at 10:00",
+    "deaths10": "Deaths by 10:00",
     "deaths_no_tp": "Deaths without a TP scroll",
     "skill_points": "Minutes with a skill point unspent",
     "deaths_with_gold": "Deaths holding 2,000+ gold",
@@ -31,7 +33,21 @@ TITLES = {
 CHOOSE_FROM = -90  # the focus is chosen at the first update of the match (the strategy screen's end)
 SAY_AT = (0, 20)  # said at the horn, within these seconds of it
 LH_CHECKS = (300, 600)  # last hits: a word at 5:00 (halfway) and at 10:00 (the result)
-CHECK_WINDOW = 10
+CHECK_WINDOW = lib.CHECK_WINDOW
+
+
+def _lane_goal(target: int) -> str:
+    return (tr("At most one death by {time}", time="10:00") if target == 1
+            else tr("At most {n} deaths by {time}", n=target, time="10:00"))
+
+
+def next_lane_drill(choice: lib.Choice) -> str:
+    """Show the sample and the action together in the recap and Learn page."""
+    target = lib.TOPICS[choice.key].target({"recent": choice.recent})
+    values = ", ".join(_num(v) for v in choice.recent)
+    return " ".join((tr("Next: {step}.", step=_lane_goal(int(target.value))),
+                     tr("Last {n}: {values}.", n=len(choice.recent), values=values),
+                     tr("Check the minimap. If enemies are missing, step back.")))
 
 
 class Focus(Rule):
@@ -44,10 +60,14 @@ class Focus(Rule):
         s, mem = ctx.snap, ctx.mem
         if not s.in_game or s.clock < CHOOSE_FROM:
             return
-        if "focus" not in mem:
+        mode = game_mode.of(mem).key
+        old_mode = (mem.get("focus_plan") or {}).get("mode", mode)
+        if "focus" not in mem or (not mem.get("focus_said") and old_mode != mode):
+            if s.clock > SAY_AT[1]:
+                return  # no retroactive goal on joining a match already underway
             self._choose(ctx)
         plan = mem.get("focus_plan")
-        if not plan or not plan.get("key"):
+        if not plan or not lib.applies(plan, mode, mem.get("role")):
             return
         topic = lib.TOPICS[plan["key"]]
         if topic.switch in ctx.topics_off:
@@ -57,11 +77,10 @@ class Focus(Rule):
             line = self._goal(plan)
             if line:
                 yield Advice(line, Priority.NORMAL, "focus", key="focus_start", why=lib.why_text(plan))
-        role = mem.get("role")
-        if not lib.any_role(topic) and lib.settled(role) and lib.role_group(role) not in topic.roles:
-            return  # (chosen from the player's usual role on the hero, and they're playing another one today)
         if plan["key"] == "lh10":
             yield from self._lh_check(ctx, plan)
+        elif plan["key"] == "deaths10":
+            yield from self._death_check(ctx, plan)
         elif plan["key"] == "key_item":
             yield from self._item_check(ctx, plan)
 
@@ -86,10 +105,11 @@ class Focus(Rule):
         try:
             target = lib.TOPICS[choice.key].target({
                 "hero_id": s.hero_id, "role": role, "bracket": getattr(kb, "bracket", 0) if kb else 0,
-                "mode": mode, "level": ctx.level, "cache_dir": getattr(kb, "cache_dir", None) if kb else None})
+                "mode": mode, "level": ctx.level, "recent": choice.recent,
+                "cache_dir": getattr(kb, "cache_dir", None) if kb else None})
         except Exception as exc:  # (no card, odd data: a focus without a number is still a focus)
             print(f"[doty] focus target: {exc!r}")
-        if target is None and choice.key == "key_item":  # (no card for this hero: the level's next topic)
+        if choice.key == "key_item" and (not target or target.item in getattr(kb, "skipped", {})):
             fallback = lib.choose(history, ctx.level, role, mode, ctx.topics_off | {"items"},
                                   any_role_only=role is None)
             mem["focus"] = fallback.key if fallback else ""
@@ -97,9 +117,10 @@ class Focus(Rule):
                 mem["focus_plan"] = {}
                 return
             choice = fallback
-            target = lib.TOPICS[choice.key].target({"level": ctx.level, "mode": mode})
+            target = lib.TOPICS[choice.key].target({"level": ctx.level, "mode": mode, "recent": choice.recent})
         mem["focus_plan"] = {
             "key": choice.key, "why": choice.why, "recent": list(choice.recent), "level": ctx.level, "mode": mode,
+            "topics_off": sorted(ctx.topics_off),
             "target": target.value if target else None, "source": target.source if target else "",
             "item": target.item if target else "", "item_name": target.item_name if target else "",
             "at": target.at if target else 0}
@@ -112,6 +133,8 @@ class Focus(Rule):
         if key == "lh10" and target:
             line = tr("This game: {n} last hits by 10:00.", n=int(target))
             return line + (" " + tr("You've averaged {n}.", n=int(round(avg))) if avg is not None else "")
+        if key == "deaths10" and target:
+            return _lane_goal(int(target)) + ". " + tr("Check the minimap. If enemies are missing, step back.")
         if key == "key_item" and plan.get("item_name"):
             line = tr("This game: {item} by {time}.", item=plan["item_name"], time=mmss(int(plan.get("at") or 0)))
             if avg is not None and avg > 30:
@@ -133,10 +156,12 @@ class Focus(Rule):
         s, target = ctx.snap, plan.get("target")
         if not target:
             return
-        lh = int(s.player("last_hits", 0) or 0)
         for at in LH_CHECKS:
             if not at <= s.clock < at + CHECK_WINDOW or ctx.mem.get(f"focus_lh@{at}"):
                 continue
+            lh = lib.counter(s, "last_hits")
+            if lh is None:
+                return
             ctx.mem[f"focus_lh@{at}"] = True
             if at < 600:
                 half = int(round(target * at / 600))
@@ -151,15 +176,32 @@ class Focus(Rule):
                           target=int(target))
             yield Advice(text, Priority.NORMAL, "focus", key=f"focus_lh_{at}", why=lib.why_text(plan))
 
+    def _death_check(self, ctx: RuleContext, plan: dict) -> Iterable[Advice]:
+        """One quiet result at the checkpoint. Never interrupt a fight or pile onto a death."""
+        s = ctx.snap
+        if not 600 <= s.clock < 600 + CHECK_WINDOW or ctx.mem.get("focus_deaths_checked"):
+            return
+        deaths = lib.counter(s, "deaths")
+        if deaths is None:
+            return
+        ctx.mem["focus_deaths_checked"] = True
+        target = int(plan["target"])
+        mark = tr("Hit") if deaths <= target else tr("Missed")
+        text = tr("Focus: {title} — {value} (target {target}).", title=tr(TITLES["deaths10"]),
+                  value=deaths, target=target)
+        yield Advice(f"{mark} · {text}", Priority.INFO, "focus", key="focus_deaths_600", speak=False,
+                     overlay=s.alive and not ctx.store.in_fight(), why=lib.why_text(plan))
+
     def _item_check(self, ctx: RuleContext, plan: dict) -> Iterable[Advice]:
         """One word at the item's target time if it isn't done: how much is left."""
         s, kb, at, item = ctx.snap, ctx.kb, int(plan.get("at") or 0), plan.get("item")
         if not item or not at or not at <= s.clock < at + CHECK_WINDOW or ctx.mem.get("focus_item_check"):
             return
         ctx.mem["focus_item_check"] = True
-        if item in s.all_item_names():
+        if item in s.all_item_names() or item in getattr(kb, "skipped", {}):
             return
-        left = kb.cost_left(item, s.item_list()) if kb is not None and kb.items else 0
+        free = spendable(s, game_mode.of(ctx.mem))
+        left = max(0, kb.cost_left(item, s.item_list()) - free) if kb is not None and kb.items else 0
         text = (tr("{item} target time: {left} gold to go.", item=plan.get("item_name") or item, left=f"{left:,}")
                 if left else tr("{item} target time.", item=plan.get("item_name") or item))
         yield Advice(text, Priority.NORMAL, "focus", key="focus_item", why=lib.why_text(plan))

@@ -13,7 +13,11 @@ The policy, in order:
      much Doty talks" (CoachConfig.talk: less / normal / more; by default "less" for experienced and top
      players, else "normal"). See TALK.
   4. One item is named in buy lines at most ITEM_CAP times, whoever says it (rules or coach), until a part of it
-     is bought.
+     is bought, and not twice within ITEM_GAP_S. One subject that a timer and the coach both call (a rune, Roshan,
+     a shrine) is said once within TOPIC_GAP_S: "Power rune in 15", then "Grab the power rune" 15 seconds later,
+     was two lines for one rune in every recorded game.
+  4b. A call to get out is said once: another one within DANGER_ONCE_S is on the card, not in your ear ("Get out
+     now", then a second later "Pull back to your tower now", in real games).
   5. A line that can't be said now waits for a slot (HOLD_S, or the gap and two seconds when that's longer; never
      past the line's own staleness), then is dropped: never said late. When a slot opens and several lines wait,
      the one that most changes what the player does in the next 30 seconds is said (SCORES; while dead,
@@ -55,6 +59,9 @@ AFTER_FIGHT_S = 5.0
 HOLD_S = 8.0
 ITEM_CAP = 2  # buy lines naming one item, rules and coach together, until a part of it is bought
 ITEM_CAP_REMIND = 3  # ("When I go my own way" on "remind": the old three pushes)
+ITEM_GAP_S = 20.0  # a second buy line for one item this soon is an echo ("You can finish Blade Mail", "Buy Blade Mail")
+TOPIC_GAP_S = 30.0  # one rune, Roshan or shrine call in this long (game seconds)
+DANGER_ONCE_S = 6.0  # a second call to get out this soon after one is shown, not said
 
 # When several lines want the same moment, the one that most changes what the player should do in the next 30
 # seconds wins. Plain numbers, easy to tune: higher is said first.
@@ -88,6 +95,7 @@ def score_of(kind: str, dead: bool = False) -> int:
 # The rules whose lines are about each practice focus (knowledge/focus.TOPICS; store.memory["focus"] is the key).
 FOCUS_RULES = {
     "lh10": frozenset({"farm_check", "laning"}),
+    "deaths10": frozenset({"gank_risk"}),
     "farm_stalls": frozenset({"farm_check"}),
     "deaths_no_tp": frozenset({"missing_tp"}),
     "deaths_with_gold": frozenset({"unspent_gold"}),
@@ -106,6 +114,42 @@ DANGER_CATEGORIES = frozenset({"survival", "danger"})
 # A call to get out: never held back (the coach's own word for it, coach/llm.RETREAT).
 RETREAT = re.compile(r"\b(back\s+off|walk\s+(back|away)|get\s+out|retreat|leave\b|run\b|teleport|tp\s+out|"
                      r"step\s+back|pull\s+back|head\s+back)", re.IGNORECASE)
+# ...unless something else comes first in its sentence: "Buy Blade Mail now, then head back" is a buy line (a real
+# coach line, said as an emergency on top of the rule's own Blade Mail line), "If they show, back off" is advice for
+# later, and "Don't leave the lane" isn't leaving.
+NOT_NOW = re.compile(r"\b(then|after|once|when|whenever|if|unless|before|until|don'?t|do\s+not|never|no\s+need)\b",
+                     re.IGNORECASE)
+# ...nor a lesson for later: "Teleport home next time" (a real line after a death).
+LATER = re.compile(r"\b(next\s+time|in\s+future|from\s+now\s+on|later)\b", re.IGNORECASE)
+# The subjects a timer and the coach both call (TOPIC_GAP_S).
+TOPICS = {
+    "rune": re.compile(r"\brunes?\b", re.IGNORECASE),
+    "roshan": re.compile(r"\b(roshan|rosh|aegis)\b", re.IGNORECASE),
+    "shrine": re.compile(r"\bshrines?\b", re.IGNORECASE),
+}
+
+
+def calls_retreat(text: str) -> bool:
+    """A call to get out now: a retreat word that nothing else in its sentence comes before (NOT_NOW)."""
+    for m in RETREAT.finditer(text or ""):
+        clause = re.split(r"[.!?;]", text[:m.start()])[-1]
+        after = re.split(r"[.!?;]", text[m.end():])[0]
+        if not NOT_NOW.search(clause) and not LATER.search(after):
+            return True
+    return False
+
+
+def topics_of(text: str) -> set[str]:
+    return {name for name, pattern in TOPICS.items() if pattern.search(text or "")}
+
+
+def same_call(a: Advice, b: Advice) -> bool:
+    """Two danger lines that ask for the same thing: both say get out (DANGER_ONCE_S)."""
+    return retreats(a) and retreats(b)
+
+
+def retreats(adv: Any) -> bool:
+    return getattr(adv, "ask", "") == "retreat" or calls_retreat(getattr(adv, "text", ""))
 
 
 def talk_of(cfg: Any) -> str:
@@ -121,7 +165,7 @@ def danger(priority: int, category: str, text: str) -> bool:
     use the same test.)"""
     # ("No TP scroll — buy one" is a survival rule's line too, but not an act-now one: only HIGH and above count.)
     return priority <= Priority.CRITICAL or (priority <= Priority.HIGH and (
-        category in DANGER_CATEGORIES or bool(RETREAT.search(text))))
+        category in DANGER_CATEGORIES or calls_retreat(text)))
 
 
 def kind_of(adv: Advice, focus: str = "") -> str:
@@ -204,7 +248,10 @@ class SpeechGate:
         self._fight_end = -1e9
         self._held: list[_Held] = []
         self._groups: dict[int, object] = {}  # coach answer card id -> True (said), False (dropped) or its _Held
-        self._items: dict[str, list[int]] = {}  # item -> [buy lines naming it, gold left on it then]
+        self._items: dict[str, list] = {}  # item -> [buy lines naming it, gold left on it then, when last heard]
+        self._topics: dict[str, float] = {}  # rune / roshan / shrine -> when a line about it was last heard
+        self._last_retreat = -1e9  # when a call to get out was last heard
+        self.echoes = 0  # lines not said because the same thing was just said (DANGER_ONCE_S, ITEM_GAP_S, TOPIC_GAP_S)
         self.last: Advice | None = None  # the last non-danger line heard (what "why?" explains)
         self.held_dropped = 0  # lines that waited and never got a slot
         self._dropped: list[Advice] = []  # ...since take_dropped was last called
@@ -243,11 +290,21 @@ class SpeechGate:
             return
         snap, fighting = self._state(now)
         kind = kind_of(adv, self._focus())
+        if kind == "danger" and retreats(adv) and now - self._last_retreat < DANGER_ONCE_S:
+            adv.speak = False  # (you were just told to get out: on the card, not said twice)
+            self.echoes += 1
+            self._decide(group, False)
+            return
         if kind in ("asked", "danger"):
             self._heard(adv, now, kind, count=False)
             self._decide(group, True)
             return
         dead = snap is not None and getattr(snap, "has_hero", False) and not snap.alive
+        if self._echo(adv, now, snap):
+            adv.speak = False
+            self.echoes += 1
+            self._decide(group, False)
+            return
         if self._over_cap(adv, snap) or (dead and kind in DEAD_QUIET):
             adv.speak = False
             self._decide(group, False)
@@ -319,7 +376,8 @@ class SpeechGate:
     def _release(self, now: float | None) -> list[Advice]:
         now = self._clock() if now is None else now
         snap, fighting = self._state(now)
-        kept = [h for h in self._held if h.until >= now and self._still_true(h)]
+        kept = [h for h in self._held if h.until >= now and self._still_true(h)
+                and not self._echo(h.lines[0], now, snap)]  # (the same thing was said while it waited)
         self.held_dropped += len(self._held) - len(kept)
         for h in self._held:
             if h not in kept:
@@ -381,6 +439,11 @@ class SpeechGate:
         return not (adv.source == "coach" and now - self._last_coach < talk.coach_gap_s)
 
     def _heard(self, adv: Advice, now: float, kind: str, count: bool = True) -> None:
+        if kind == "danger" and retreats(adv):
+            self._last_retreat = now
+        if adv.category not in ONCE_CATEGORIES and kind != "asked":  # (an answer naming a rune isn't a rune call)
+            for topic in topics_of(adv.text):
+                self._topics[topic] = now
         if count:
             self._said = [(t, c) for t, c in self._said if now - t < WINDOW_S] + [(now, adv.source == "coach")]
             self._last_any = now
@@ -388,7 +451,7 @@ class SpeechGate:
                 self._last_coach = now
         if kind != "danger":
             self.last = adv
-        self._count_items(adv)
+        self._count_items(adv, now)
 
     def _decide(self, group: int, verdict: object) -> None:
         if group:
@@ -414,11 +477,33 @@ class SpeechGate:
                 pass
         return items
 
+    def _echo(self, adv: Advice, now: float, snap: Any) -> bool:
+        """The same thing was just said: a buy line for an item heard within ITEM_GAP_S (no part of it bought
+        since), or a rune, Roshan or shrine line within TOPIC_GAP_S of one about the same. (A line said once a match,
+        the game plan or the focus, is never an echo.)"""
+        if adv.category in ONCE_CATEGORIES:
+            return False
+        if any(now - self._topics.get(topic, -1e9) < TOPIC_GAP_S for topic in topics_of(adv.text)):
+            return True
+        if self.cost_left is None or snap is None:
+            return False
+        for item in self._items_in(adv, snap):
+            _n, was, when = self._items.get(item, (0, None, -1e9))
+            if now - when >= ITEM_GAP_S:
+                continue
+            try:
+                left = self.cost_left(item, snap)
+            except Exception:
+                continue
+            if was is None or left >= was:
+                return True
+        return False
+
     def _over_cap(self, adv: Advice, snap: Any) -> bool:
         if self.cost_left is None or snap is None:
             return False
         for item in self._items_in(adv, snap):
-            n, was = self._items.get(item, (0, None))
+            n, was, _when = self._items.get(item, (0, None, -1e9))
             try:
                 left = self.cost_left(item, snap)
             except Exception:
@@ -427,7 +512,7 @@ class SpeechGate:
                 return True
         return False
 
-    def _count_items(self, adv: Advice) -> None:
+    def _count_items(self, adv: Advice, now: float) -> None:
         if self.cost_left is None:
             return
         snap, _f = self.state() if self.state else (None, False)
@@ -438,5 +523,5 @@ class SpeechGate:
                 left = self.cost_left(item, snap)
             except Exception:
                 continue
-            n, was = self._items.get(item, (0, left))
-            self._items[item] = [1 if left < was else n + 1, left]
+            n, was, _when = self._items.get(item, (0, left, -1e9))
+            self._items[item] = [1 if left < was else n + 1, left, now]

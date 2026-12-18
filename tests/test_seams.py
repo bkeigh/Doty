@@ -15,6 +15,7 @@ from doty.rules.focus import Focus
 
 from .test_coach_etiquette import _bench_kb, _right_click
 from .test_game_sense import JUGG, LION
+from .test_speech import all_heard
 
 ALLIES = [JUGG, LION, "npc_dota_hero_lina", "npc_dota_hero_bane", "npc_dota_hero_tidehunter"]
 CAMPS = ["big", "small", "ancient", "hard", "medium", "easy", "triangle", "river"]
@@ -69,7 +70,7 @@ def test_everything_together(talk, tmp_path, monkeypatch):
     assert len(focus) >= 1 and sum(1 for x in focus if x.clock < 120) == 1  # the horn line, once
     assert len(threat) == 1  # the threat call, once
     dangers = [x for x in match.lines if speech.danger(x.priority, x.category, x.text)]
-    assert all(x.said for x in dangers)
+    assert all_heard(dangers)
     serious = [f for f in score.score_match(match)["fails"] if f["severity"] >= 2]
     assert serious == [], serious[:3]
     assert not any("Black King Bar" in x.text or "Fiend's Grip" in x.text for x in heard if x.source == "coach")

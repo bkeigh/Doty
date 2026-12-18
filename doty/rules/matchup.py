@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from typing import Iterable
 
+from .. import nearby
 from ..advice import Advice, Priority
 from ..knowledge import mode as game_mode
 from ..knowledge import threats
@@ -144,23 +145,36 @@ PICKOFF_LINES = {
     2: "Two enemies dead. Push a tower.",
     3: "Three enemies dead. Take an objective.",
     4: "Four enemies dead. Take an objective.",
-    5: "All five dead. Push high ground.",
+    5: "All five dead. Push with your wave.",
 }
 TEAM_DOWN_LINE = "Your team is down. Back off."
 
 
+def push_window(snap, dead: dict) -> bool:
+    """A two-hero lead on the top bar is only useful when the player can actually join the push."""
+    team = (snap.team or "").lower()
+    return team in SIDES and nearby.push_advantage(snap, len(dead.get(other(team), ())), len(dead.get(team, ())))
+
+
 class PickOff(Rule):
-    """Greyed-out portraits on the top bar (read by Doty, once it knows all ten): two or more of them
-    dead is the time to push or take an objective; two or more of your team dead while you're on their
-    side of the river is the time to back off. Each once per such moment: a moment ends once fewer are
-    dead for a few seconds (so a flicker in the reading doesn't call it twice, and the next fight's
-    pick-off is called even seconds later)."""
+    """The top bar shows a two-hero advantage. Wait for the fighting to stop before calling a push,
+    and back off in enemy territory if the advantage goes the other way."""
 
     id = "pick_off"
     FRESH_S = 3.0  # the reading must be this recent
     MIN_CLOCK = 300  # in the first minutes a death or two doesn't open the map
     DEEP = 1000  # world units past the river (x + y), as the prepared calls' enemy_side
     CLOSE_S = 5.0  # fewer dead for this long ends the moment
+
+    def _still_open(self, store, match: str, count: int) -> bool:
+        """The voice queue can span a buyback, a respawn or the player dying."""
+        s = store.current
+        screen = store.memory.get("screen") or {}
+        dead = screen.get("dead") or {}
+        return (s is not None and s.match_id == match and screen.get("match") == match
+                and time.monotonic() - screen.get("t", -1e9) <= self.FRESH_S
+                and s.in_game and not s.paused and not store.in_fight()
+                and len(dead.get(other(s.team.lower()), ())) == count and push_window(s, dead))
 
     @classmethod
     def _moment(cls, mem: dict, name: str, now_open: bool) -> bool:
@@ -197,13 +211,17 @@ class PickOff(Rule):
         since = screen.get("since") or {}
         deaths = {(h, since.get(h)) for h in dead.get(other(team), [])}
         called: set = mem.setdefault("pickoff_called", set())
-        if self._moment(mem, "pickoff_open", enemies >= 2) and not deaths <= called:
+        can_push = push_window(s, dead) and not ctx.store.in_fight()
+        if self._moment(mem, "pickoff_open", can_push) and not deaths <= called:
             called |= deaths
-            yield Advice(f"{enemies} of them are dead: push a tower or take Roshan while they're down",
-                         Priority.HIGH, "objectives", key=f"pickoff@{s.clock}", speech=PICKOFF_LINES[min(enemies, 5)])
+            line = PICKOFF_LINES[min(enemies, 5)]
+            yield Advice(f"{5 - allies}v{5 - enemies} · {line.split('. ', 1)[1]}",
+                         Priority.HIGH, "objectives", key=f"pickoff@{s.clock}", speech=line,
+                         why=f"{enemies} enemies and {allies} allies are down. Push with creeps before they return.",
+                         stale_s=4, recheck=lambda: self._still_open(ctx.store, s.match_id, enemies))
         pos = s.position
         deep = pos is not None and ((pos[0] + pos[1]) if team == "radiant" else -(pos[0] + pos[1])) > self.DEEP
-        if self._moment(mem, "team_down_open", allies >= 2 and deep):
+        if self._moment(mem, "team_down_open", allies - enemies >= 2 and deep):
             yield Advice(f"{allies} of your team are dead and you're on their side: back off", Priority.HIGH,
                          "survival", key=f"team_down@{s.clock}", speech=TEAM_DOWN_LINE, ask="retreat")
 

@@ -46,11 +46,21 @@ Running from source instead: see the README's "Setup" section.
 it's waiting for Dota's game data. Hover it to see what's going on. **Drag it to move the cards**
 anywhere you like; double-click it to put them back.
 
-**The live strip** sits at the top of the cards all game. Its first row counts down to the next runes,
-shrines and objectives (it turns amber in the last twenty seconds; a support also gets the next stack
-time). Its second row is the item you're building: its name, the gold still to pay and about when you'll
-have it at your gold per minute, over a bar of how far along you are. Parts you've already bought count: an
-Ogre Axe and a Mithril Hammer leave 1,450 of Black King Bar, not 4,050. Turn it off in Settings > Overlay.
+**Your progress** appears in Profile after a full game with a known role and result, with
+**Remember your games** enabled. Choose one role group and mode. You get a baseline first,
+then a comparison after six games. Calls followed counts only actions Doty could check.
+With push-to-talk on, ask “Am I getting better?” in English between matches. See the
+[practice routine](COACH_PLAN.md) for a training block you can try.
+
+**The live strip** shows up to two upcoming moments. Each row gives the game time and a countdown.
+At 5:45 on mid, look for the 6:00 power rune and a short setup cue. Doty won't guess which river
+spot gets it. Events at the same time share a row. Supports also see early stack times. Below that,
+your next item shows how much gold is missing and when you could have it at your current pace.
+During fights, only your Aegis timer stays on the strip. Turn the strip off in Settings > Overlay.
+
+With push-to-talk on, ask “When’s the next rune?” or “How long on my Aegis?” Simple English timing
+questions work even with the AI coach off. If Doty started after you picked up Aegis and missed
+the pickup time, it tells you the expiry is unknown.
 
 **Drawings:** sometimes the coach circles a tower on your minimap, points an arrow from your hero back to
 it, or boxes an item slot. The coach only says *what* to point at; Doty knows *where* it is (the map's towers,
@@ -84,12 +94,13 @@ to LIVE. In Turbo:
 
 - Item timings, the enemy's power spikes and the phases of your build are on a Turbo clock (about half a
   normal game's). That's an estimate from Turbo's doubled gold and experience, not measured yet.
-- Buyback gold is kept from 15:00, Roshan's respawn window is 4:00 to 5:30 after he dies, and the Aegis
-  warning is for 4 minutes.
+- Buyback gold is kept from 15:00. Doty halves its estimated Roshan window after each kill and
+  counts four minutes from your Aegis pickup.
 - "Courier your stash" and the secret-shop note are dropped: Turbo's couriers deliver by themselves and
   every shop sells everything.
-- The Tormentor isn't announced (its Turbo time isn't in Doty's source), and the 10:00 and 20:00 farm
-  checks stay quiet (their benchmarks are from normal games). The 5:00 lane check still runs.
+- Lotus pools grow a lotus every 1:30. The first Tormentor appears at 7:30. Runes and Wisdom keep
+  their usual times. The 5:00 lane check still runs. The 10:00 and 20:00 farm checks stay quiet
+  because their benchmarks come from normal games.
 
 If Doty gets it wrong, set it yourself: Settings > Alerts > Game mode (Automatic, Normal or Turbo). The
 demo is always a normal game.

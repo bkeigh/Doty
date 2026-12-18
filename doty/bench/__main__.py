@@ -5,7 +5,7 @@
     python -m doty.bench CAPTURE_FOLDER_OR_RECORDING.jsonl [--answers answers.json] [--json out.json]
     python -m doty.bench session-*.jsonl                  # what was really said in past games
     python -m doty.bench RECORDING --said session.jsonl   # what was said, judged against the recorded game
-    python -m doty.bench --scripted [--minutes 26]
+    python -m doty.bench --scripted [--minutes 26] [--timings]
     python -m doty.bench --compare old.json new.json
     python -m doty.bench --from-report REPORT_FOLDER --out fixture.json
     python -m doty.bench --fixtures tests/data/bench/*.json
@@ -51,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
                                 description="Score every line Doty says against the game at that moment.")
     p.add_argument("inputs", nargs="*", help="capture folders, game-data recordings (.jsonl) or session logs")
     p.add_argument("--scripted", action="store_true", help="replay the scripted demo match")
+    p.add_argument("--timings", action="store_true", help="run --scripted at 10 Hz and measure local processing time")
     p.add_argument("--latest", nargs="?", type=int, const=1, metavar="N",
                    help="score the N most recent match records (default 1)")
     p.add_argument("--records", help="folder of match records (default: Doty's own)")
@@ -69,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", help="where --from-report writes the fixture (default: print it)")
     p.add_argument("--fixtures", nargs="+", metavar="FILE", help="run fixtures and say which still hold")
     args = p.parse_args(argv)
+    if args.timings and not args.scripted:
+        p.error("--timings needs --scripted")
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -107,8 +110,16 @@ def main(argv: list[str] | None = None) -> int:
     backend = ScriptedBackend(load_answers(Path(args.answers))) if args.answers else None
     if args.scripted:
         kb = _kb(args, [8])  # (the scripted match plays Juggernaut)
-        payloads = scripted_payloads(end_clock=int(args.minutes * 60))
-        matches += Replay(kb, backend=backend, label="scripted").run(payloads)
+        payloads = scripted_payloads(end_clock=int(args.minutes * 60), dt=0.1 if args.timings else 1.0)
+        replay = Replay(kb, backend=backend, label="scripted", timings=args.timings)
+        matches += replay.run(payloads)
+        if replay.samples_ns:
+            from statistics import quantiles
+
+            print(f"Local demo at 10 Hz, {len(replay.samples_ns):,} game updates. Excludes AI, audio and rendering.")
+            for label, samples in zip(("Rules", "State + tracking + rules"), zip(*replay.samples_ns)):
+                pct = quantiles(samples, n=100, method="inclusive") if len(samples) > 1 else [samples[0]] * 99
+                print(f"{label:<26} p50 {pct[49]/1e6:.3f} ms    p95 {pct[94]/1e6:.3f} ms    p99 {pct[98]/1e6:.3f} ms")
     from .records import is_record, latest, read_info, record_match
 
     inputs = _expand(args.inputs)

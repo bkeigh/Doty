@@ -39,7 +39,8 @@ DOTA_PROMPT = (
     "Dota 2 question. Roshan, Aegis, Tormentor, BKB, Black King Bar, Blink Dagger, Aghanim's Scepter, "
     "Shard, Battle Fury, Manta, Midas, Linken's, Eul's, Force Staff, TP, buyback, smoke, wards, "
     "stack, pull, jungle, safe lane, offlane, mid, carry, support, gank, high ground, tier two, "
-    "barracks, power rune, bounty rune, lotus, Shrine of Wisdom, Madstone, neutral item."
+    "barracks, power rune, bounty rune, lotus, Shrine of Wisdom, Madstone, neutral item, glyph, "
+    "Horn of Battle, Caduceus, Starforge, Skypiercer, Sabatons, Bloodslinger, Quarterstaff."  # (7.42's new names)
 )
 HALLUCINATIONS = {"", "you", "thank you.", "thank you", "thanks for watching!", "thanks for watching.", "bye."}
 
@@ -364,7 +365,12 @@ class VoiceInput:
             return
         self._update(card, f"“{text}”", final=True, ttl=12)
         shot = None
-        if shot_future is not None:
+        from .coach.clock import subject
+        from .coach.practice import is_question
+
+        # A direct clock question can be answered from the feed, even while a slow capture is pending.
+        local = getattr(self.coach, "language", "en") == "en" and (subject(text) or is_question(text))
+        if shot_future is not None and not local:
             try:
                 shot = shot_future.result(timeout=2.0)[0]
             except Exception as exc:

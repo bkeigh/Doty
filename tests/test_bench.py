@@ -77,6 +77,14 @@ def _run(name, lines, kb=KB):
 
 
 # the replay ------------------------------------------------------------------------------------------------------------
+def test_demo_timings_use_wall_time_even_with_the_simulated_clock():
+    replay = Replay(timings=True)
+    replay.run(scripted_payloads(end_clock=12, dt=0.1))
+    assert len(replay.samples_ns) >= 120
+    assert all(total >= rules > 0 for rules, total in replay.samples_ns)
+    assert Replay().samples_ns is None
+
+
 def test_the_scripted_match_replays_through_the_real_rules_deterministically():
     real_monotonic = time.monotonic
     first = Replay(KB, label="sim").run(scripted_payloads(end_clock=600))

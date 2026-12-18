@@ -88,15 +88,20 @@ def check(repo: str, current: str = __version__, api: str = API) -> Release | No
     except Exception as exc:
         raise UpdateError(f"couldn't reach GitHub ({exc.__class__.__name__})") from exc
     tag = str(data.get("tag_name") or "")
-    if not tag or not newer(tag, current):
+    if data.get("draft") or data.get("prerelease") or not tag or not newer(tag, current):
         return None
-    assets = {a.get("name", ""): a.get("browser_download_url", "") for a in data.get("assets") or []}
-    wanted = f"DotySetup-{tag.lstrip('v')}.exe"  # the installer for this tag, if it's there by that name
-    exe = wanted if wanted in assets else next(
-        (n for n in assets if re.fullmatch(r"DotySetup-[\w.\-]+\.exe", n)), "")
+    if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+        raise UpdateError("unrecognized release version")
+    assets = {a.get("name", ""): a.get("browser_download_url", "") for a in data.get("assets") or []
+              if isinstance(a, dict) and a.get("state", "uploaded") == "uploaded"}
+    exe = f"DotySetup-{tag.removeprefix('v')}.exe"
     sha = assets.get(f"{exe}.sha256", "")
-    if not exe or not sha:
+    if not assets.get(exe) or not sha:
         raise UpdateError(f"release {tag} has no installer with a checksum")
+    if api == API:
+        root = f"https://github.com/{repo}/releases/download/{tag}/"
+        if assets[exe] != root + exe or sha != root + exe + ".sha256":
+            raise UpdateError("download links do not match the selected repository and release")
     return Release(tag.lstrip("v"), str(data.get("body") or "")[:2000], str(data.get("html_url") or ""),
                    assets[exe], exe, sha)
 

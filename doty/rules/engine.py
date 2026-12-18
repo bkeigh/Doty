@@ -90,6 +90,13 @@ class RuleEngine:
         return self.store.memory.setdefault("_fired", {})
 
     def on_snapshot(self, snap: Snapshot) -> list[Advice]:
+        # A player can ask for Roshan's time even with automatic reminders switched off.
+        if (snap.in_game and not snap.custom_game and not snap.paused
+                and (not self.cfg.enabled or "roshan" in self.cfg.muted_rules
+                     or not getattr(self.suggest, "timers", True))):
+            from ..knowledge import objectives
+
+            objectives.observe(snap, self.store.memory, self.store.new_events(snap), self.store.previous)
         if not self.cfg.enabled or snap.custom_game:  # (arcade games have their own rules and timings)
             return []
         if snap.in_draft or snap.game_state == POST_GAME:

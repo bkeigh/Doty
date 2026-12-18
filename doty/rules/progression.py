@@ -214,6 +214,9 @@ class ItemPace(Rule):
                      if item not in owned and item not in kb.skipped and not kb.second_boots(item, have)
                      and not kb.weak_here(item)  # (a counter item that answers little of this lineup)
                      and (when := kb.typical_time(hero_id, item)) is not None)
+        # Most updates are far from any reminder. Avoid resolving the build again until it matters.
+        if not any(when - mode.at(self.LEAD_S) <= s.clock < when for when, _ in due):
+            return
         if own_way.mode_of(getattr(ctx, "prefs", None)) != own_way.REMIND:
             # "Usually lands by" about an item the player isn't building is an argument for it: unless "When I go
             # my own way" is on "remind", the pace is only given for the item they're building now.

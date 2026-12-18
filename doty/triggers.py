@@ -23,6 +23,9 @@ line with a word Doty doesn't know is dropped:
   smoked
 - read off the screen by Doty itself (the top bar's greyed portraits), when it can: enemies_dead and
   allies_dead as numbers. A call that uses one waits while Doty can't read it.
+- from the game data's own minimap list (nearby.py), while you're alive: allies_near (living allies within
+  1,500 units), enemies_near (enemies on the minimap within 3,000), enemies_seen (enemies on the minimap at
+  all), and the flag alone (no living ally within 3,000). A call that uses one waits while it can't be told.
 Clauses join with "and". A call fires once, when its condition goes from false to true, within the next
 six game minutes. The same words aren't said twice within a few minutes, however often the AI arms them again
 ("Buy Power Treads now" three times in three minutes, in a real demo run).
@@ -36,14 +39,16 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Callable
 
+from . import nearby
 from .advice import Advice, Priority
 from .state import DISABLES, GameStateStore, Snapshot
 
 TRIGGER_LINE = re.compile(r"^\s*TRIGGER:\s*(.+?)\s*=>\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
-NUMBERS = ("hp", "mana", "gold", "level", "clock", "respawn_s", "hp_lost", "enemies_dead", "allies_dead")
+NUMBERS = ("hp", "mana", "gold", "level", "clock", "respawn_s", "hp_lost", "enemies_dead", "allies_dead",
+           "allies_near", "enemies_near", "enemies_seen")
 # What GSI says is on your hero right now (its own field names on the right).
 STATUS_FLAGS = {**DISABLES, "magic_immune": "magicimmune", "smoked": "smoked"}
-FLAGS = ("alive", "dead", "in_fight", "enemy_side", "tp", "ult_ready", "day", "night", "buyback",
+FLAGS = ("alive", "dead", "in_fight", "enemy_side", "tp", "ult_ready", "day", "night", "buyback", "alone", "push_window",
          *STATUS_FLAGS)
 OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
        "=": lambda a, b: a == b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
@@ -217,8 +222,12 @@ def facts_for(snap: Snapshot, store: GameStateStore | None = None,
     if pos is not None and team in ("radiant", "dire"):
         x, y = pos
         facts["enemy_side"] = (x + y > 1000) if team == "radiant" else (x + y < -1000)  # past the river
+    facts.update(nearby.facts(nearby.read(snap)))  # who is with you, from the game data's minimap list
     if extra:
         facts.update(extra)
+        if "enemies_dead" in extra and "allies_dead" in extra and store is not None:
+            facts["push_window"] = not facts["in_fight"] and nearby.push_advantage(
+                snap, extra["enemies_dead"], extra["allies_dead"])
     return facts
 
 

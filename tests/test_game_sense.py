@@ -67,6 +67,24 @@ def _feed(store, t, clock=600, hero=JUGG, hid=8, hp=1000, gold=0, items=(), pos=
                          "items": inv}, received_t=t)
 
 
+def test_shopping_only_reads_the_build_once_and_keeps_the_same_target(monkeypatch):
+    kb = _kb()
+    kb.custom_plan[JUGG] = ["item_black_king_bar", "item_manta"]
+    owned = ["item_ogre_axe"]
+    target = kb.next_target(JUGG, 900, owned)
+    calls, build = [], kb.build_plan
+    def counted(hero, clock):
+        calls.append((hero, clock))
+        return build(hero, clock)
+
+    monkeypatch.setattr(kb, "build_plan", counted)
+    assert kb.shopping(JUGG, 900, owned, 1000, n=0) == []
+    one = kb.shopping(JUGG, 900, owned, 1000, n=1)
+    full = kb.shopping(JUGG, 900, owned, 1000)
+    assert one == full[:1] and one[0]["item"] == target
+    assert len(calls) == 2
+
+
 def _ctx(store, kb=None, level="some"):
     return RuleContext(store.current, store.previous, store, RulesConfig(), kb, [], level)
 

@@ -44,8 +44,8 @@ async def _wait(coach):
 @pytest.mark.parametrize("talk", ["less", "normal", "more"])
 async def test_the_start_plan_and_the_death_answer_are_heard(talk, fake_ai, tmp_path, monkeypatch):
     """The run: "Bounty runes in 15s" at -0:15 then the plan at -0:10; "No TP scroll" at 5:10 and "Level 6" at 5:15,
-    then the death answer at 5:15. Not one coach line was marked spoken. Both answers are now said in full, and the
-    session log and the match record say so."""
+    then the death answer at 5:15. Not one coach line was marked spoken. Both answers are now said (their start, up to
+    llm.SPOKEN_WORDS; the card has the rest), and the session log and the match record say so."""
     from doty import app as appmod
     from doty.coach.backends import make_backend
 
@@ -89,8 +89,9 @@ async def test_the_start_plan_and_the_death_answer_are_heard(talk, fake_ai, tmp_
     doty._log.close()
 
     heard = " ".join(a.text for a in voice.items if a.source == "coach")
-    for sentence in PLAN.split(". ") + DEATH.split(". "):
-        assert sentence.rstrip(".") in heard, sentence
+    for answer in (PLAN, DEATH):
+        first, *rest = answer.split(". ")
+        assert first in heard and not any(s.rstrip(".") in heard for s in rest), answer
     log = [json.loads(x) for x in (tmp_path / "session-test.jsonl").read_text(encoding="utf-8").splitlines()]
     answers = [r for r in log if r["source"] == "coach" and r["category"] == "coach"]
     assert [r["speak"] for r in answers] == [True, True] and answers[0]["clock"] < 0 <= 300 < answers[1]["clock"]

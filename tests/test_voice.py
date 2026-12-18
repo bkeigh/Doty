@@ -613,6 +613,20 @@ def test_a_wake_up_is_not_a_line_waiting(fake, tmp_path, monkeypatch):
     assert v._line_waiting()
 
 
+def test_slow_first_audio_cannot_play_an_expired_timer_or_poison_the_next_line(fake, tmp_path, monkeypatch):
+    k = FakeKokoro(delay=0.12)
+    v, player = make_voice(fake, tmp_path, monkeypatch, key=None, kokoro=k)
+    try:
+        v.say("Water runes in 15", stale_s=0.06)
+        assert v.wait_idle(10)
+        assert not player.audio and v.dropped_late == 1
+        v.say("Your next item is ready.")
+        assert v.wait_idle(10)
+        assert bytes(player.audio) == FakeKokoro.BLOCK
+    finally:
+        v.stop(join=3)
+
+
 class SlowSapi(FakeSapi):
     """The Windows voice, taking LINE_S to say each line (it keeps its own queue, like the real one)."""
 

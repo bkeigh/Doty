@@ -31,9 +31,9 @@ def test_roshan_pit_follows_natural_cycle_after_15_minutes():
 
 def test_tormentor_side_uses_spawn_time_not_now(harness):
     cfg, store, engine, rec = harness
-    play_scripted(store, engine, end_clock=1210)
-    torm = next(a for a in rec.items if a.key == "tormentor@1200")
-    assert "bottom-right" in torm.text  # spawns at 20:00, which is day
+    play_scripted(store, engine, end_clock=910)
+    torm = next(a for a in rec.items if a.key == "tormentor@900")
+    assert "top-left" in torm.text  # spawns at 15:00 (7.42), which is night
 
 
 def test_scripted_match_triggers_every_rule(harness):
@@ -42,7 +42,7 @@ def test_scripted_match_triggers_every_rule(harness):
     # (spawns at the same time share one line; "stash_items:<what's in it>" is one call per stash)
     keys = {part.split(":")[0] for k in rec.keys for part in k.split("+")}
     expected = {
-        "bounty@0", "water@120", "water@240", "power@360", "wisdom@420", "tormentor@1200",
+        "bounty@0", "water@120", "water@240", "power@360", "wisdom@420", "tormentor@900",
         "neutral_t2@900", "low_hp", "missing_tp", "stash_items", "skill_point", "lvl6",
         "rosh_dead@900", "rosh_lo@900", "rosh_hi@900", "aegis@905", "unspent_gold",
     }
@@ -112,9 +112,10 @@ def test_every_fixed_spoken_line_is_prepared_ahead():
             if isinstance(node, ast.keyword) and node.arg == "speech" and isinstance(node.value, ast.Constant) \
                     and isinstance(node.value.value, str):
                 found.add(node.value.value)
-    found |= {"Tormentors spawning", "Day", "Night"}  # set through local variables
+    found |= {"Day", "Night"}  # set through local variables
     assert found <= set(FIXED_LINES), found - set(FIXED_LINES)
     lines = spoken_lines(RulesConfig())
+    assert "Tormentor. Top left." in lines
     assert lines[0] == "Back off, low HP" and "Bounty runes in 15" in lines and "Power rune in 15" in lines
     assert len(lines) == len(set(lines))
 
@@ -335,4 +336,7 @@ def test_spoken_alerts_are_dropped_from_the_voice_when_late(harness):
     play_scripted(store, engine, end_clock=4 * 60)
     assert rec.items
     for adv in rec.items:
-        assert adv.stale_s == (None if adv.priority == Priority.CRITICAL else STALE_S)
+        if adv.timer_label:
+            assert 0 < adv.stale_s <= 1.25  # a spoken countdown needs a much tighter deadline
+        else:
+            assert adv.stale_s == (None if adv.priority == Priority.CRITICAL else STALE_S)

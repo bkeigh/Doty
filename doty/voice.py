@@ -255,6 +255,7 @@ class Voice:
         self.problem = ""
         # (text, cut off what's playing, deadline: monotonic time after which it's not worth starting, or None)
         self._q: queue.Queue[tuple[str, bool, float | None] | None] = queue.Queue()
+        self._start_deadline: float | None = None  # voice thread only, including engine fallbacks
         self.dropped_late = 0  # lines dropped because they'd have started too late
         self._critical_t = -1e9  # when a critical line was last asked for
         self._hush = threading.Event()
@@ -449,10 +450,12 @@ class Voice:
                         self.dropped_late += 1
                         print(f"[doty] voice: skipped a line that would have started too late: {text[:60]!r}")
                     elif text:
+                        self._start_deadline = deadline
                         self._speak(text, interrupt)
                 except Exception as exc:  # never let one bad line kill the voice
                     print(f"[doty] voice error: {exc!r}")
                 finally:
+                    self._start_deadline = None
                     self._done()
         finally:
             self.ready.set()
@@ -588,6 +591,15 @@ class Voice:
     def _eleven_ready(self) -> bool:
         return self._client is not None and time.monotonic() >= self._pause_until
 
+    def _can_start_audio(self) -> bool:
+        """A cache miss, synthesis or a voice fallback can outlast a countdown after dequeue."""
+        if self._hush.is_set():
+            return False
+        if self._too_late(self._start_deadline):
+            self.dropped_late += 1
+            return False
+        return True
+
     def _speak(self, text: str, interrupt: bool) -> None:
         t0 = time.perf_counter()
         if self._eleven_ready():
@@ -613,6 +625,8 @@ class Voice:
             return
         if self._player is not None:  # let any audio already playing finish first
             self._player.wait(self._hush.is_set)
+        if not self._can_start_audio():
+            return
         self._sapi.speak(text, purge=interrupt)
         self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
         # Until it's done, unless a line cuts in: SAPI keeps its own queue, so moving on early would put the
@@ -629,6 +643,8 @@ class Voice:
                 if self._hush.is_set():
                     return None
                 if not got:
+                    if not self._can_start_audio():
+                        return None
                     self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
                 self._player.write(chunk, volume)
                 got += chunk
@@ -646,6 +662,8 @@ class Voice:
         pcm = self._cache.get(key) if cacheable else None
         if pcm is None:
             return False
+        if not self._can_start_audio():
+            return True  # consumed without playback, don't synthesize it again
         self._player.write(pcm, self.cfg.volume / 100.0)
         self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
         return True

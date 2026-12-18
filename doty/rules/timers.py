@@ -6,17 +6,36 @@ per match even across reconnects.
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Callable, Iterable
 
 from .. import i18n
 from ..advice import Advice, Priority
 from ..knowledge import mode as game_mode
-from ..knowledge import timings
+from ..knowledge import objectives, timings
 from ..knowledge.timings import Spawn
 from .base import Rule, RuleContext, mmss
 
 
 RUNE = (" rune", " runes")
+COUNTDOWN_STALE_S = 1.25  # a spoken number is already wrong after the normal eight-second voice queue
+MIN_SPEECH_S = 3  # at one or two seconds, a countdown would finish after the spawn
+
+
+def _still_current(ctx: RuleContext, *, aegis: bool = False) -> Callable[[], bool]:
+    """A number held for speech is only valid on the game second that produced it."""
+    store, clock = ctx.store, ctx.snap.clock
+    generation = store.generation
+    turbo = game_mode.of(ctx.mem).turbo
+    pickup = ctx.mem.get("aegis_clock")
+
+    def check() -> bool:
+        now = store.current
+        return (now is not None and store.generation == generation and now.in_game and not now.paused
+                and now.clock == clock and game_mode.of(store.memory).turbo == turbo
+                and (not aegis or (store.memory.get("aegis_clock") == pickup and now.has_items_section
+                                   and any(i.name == "item_aegis" for i in now.inventory))))
+
+    return check
 
 
 def joined(labels: list[str]) -> str:
@@ -36,16 +55,40 @@ def joined(labels: list[str]) -> str:
     return ", ".join(phrases)
 
 
+def _countdown(name: str, secs: int) -> str:
+    return i18n.tr("{name} in {secs}", name=name, secs=secs)
+
+
+def _group_name(group: list[Spawn]) -> str:
+    if i18n.language() == "en":
+        return joined([sp.label for sp in group])
+    return ", ".join(i18n.tr(sp.label) for sp in group)
+
+
+def _corner(at: int) -> str:
+    return i18n.tr("Bottom right" if timings.is_day(at) else "Top left")
+
+
+def _stack_line(secs: int) -> str:
+    return f"Stack in {secs}" if i18n.language() == "en" else _countdown(i18n.tr("Stack camps"), secs)
+
+
 def timer_lines(cfg, until: int = 4800) -> list[str]:
     """Every spoken timer line a match can have (spawns that coincide share one), so the voice makes them
     ahead of time."""
     out: dict[str, None] = {}
     if getattr(cfg, "announce_stacks", False):
-        out[f"Stack in {int(getattr(cfg, 'stack_lead_s', 7))}"] = None
+        out[_stack_line(int(getattr(cfg, "stack_lead_s", 7)))] = None
+    if i18n.language() != "en":
+        out[_countdown(i18n.tr("Roshan window opens"), 20)] = None
+        out[_countdown(i18n.tr("Aegis expires"), 30)] = None
     for table in (timings.SPAWNS, timings.TURBO_SPAWNS):  # (spawns that share a second differ between the modes)
+        for sp in table:
+            if sp.key == "tormentor":
+                out[f"{i18n.tr(sp.label)}. {_corner(sp.first)}."] = None
         for _, group in _groups(table, cfg, -90, until + 90):
             lead = int(getattr(cfg, group[0].lead_setting, 15))
-            out[f"{joined([sp.label for sp in group])} in {lead}"] = None
+            out[_countdown(_group_name(group), lead)] = None
     return list(out)
 
 
@@ -81,24 +124,28 @@ class SpawnTimer(Rule):
             lead = int(getattr(ctx.cfg, sp.lead_setting, 15))
             for t in sp.times_after(s.clock, lead):
                 secs = t - s.clock
+                label = f"{i18n.tr(sp.label)} · {mmss(t)}"
                 if sp.key == "stack":
-                    text, speech = f"Stack in {secs}s (pull at {mmss(t)})", f"Stack in {secs}"
+                    text, speech = f"Stack in {secs}s (pull at {mmss(t)})", _stack_line(secs)
                 else:
                     side = timings.tormentor_side(t)
-                    text, speech = f"Tormentors spawn in {secs}s — {side}", "Tormentors spawning"
+                    corner = _corner(t)
+                    label += f" · {corner}"
+                    text, speech = f"Tormentor in {secs}s — {side}", f"{i18n.tr(sp.label)}. {corner}."
+                if i18n.language() != "en":
+                    text = label
                 yield Advice(text, Priority(sp.priority), "timer", key=f"{sp.key}@{t}", speech=speech,
-                             ttl_s=lead + 2)
+                             speak=secs >= MIN_SPEECH_S, recheck=_still_current(ctx),
+                             ttl_s=secs, stale_s=min(secs, COUNTDOWN_STALE_S), timer_label=label)
         # Everything else: spawns landing together are one line ("Bounty and power runes in 15"), not two.
         for t, group in _groups(spawns, ctx.cfg, s.clock):
-            lead = int(getattr(ctx.cfg, group[0].lead_setting, 15))
-            secs, name = t - s.clock, joined([sp.label for sp in group])
-            spoken = f"{name} in {secs}"
-            if i18n.language() != "en":
-                name = ", ".join(i18n.tr(sp.label) for sp in group)
-                spoken = i18n.tr("{name} in {secs}", name=name, secs=secs)
+            secs, name = t - s.clock, _group_name(group)
+            spoken = _countdown(name, secs)
             yield Advice(f"{name} in {secs}s ({mmss(t)})" if i18n.language() == "en" else spoken,
                          Priority(min(sp.priority for sp in group)), "timer",
-                         key="+".join(f"{sp.key}@{t}" for sp in group), speech=spoken, ttl_s=lead + 2)
+                         key="+".join(f"{sp.key}@{t}" for sp in group), speech=spoken, ttl_s=secs,
+                         speak=secs >= MIN_SPEECH_S, recheck=_still_current(ctx),
+                         timer_label=f"{name} · {mmss(t)}", stale_s=min(secs, COUNTDOWN_STALE_S))
 
 
 class RoshanAegis(Rule):
@@ -110,37 +157,49 @@ class RoshanAegis(Rule):
     def evaluate(self, ctx: RuleContext) -> Iterable[Advice]:
         s, mem = ctx.snap, ctx.mem
         turbo = game_mode.of(mem).turbo
-        for ev in ctx.new_events:
-            if ev.get("event_type") == "roshan_killed":
-                killed = s.event_clock(ev)
-                mem["roshan_killed_clock"] = killed
-                if s.clock - killed < 30:  # don't announce history when Doty starts mid-game
-                    lo, hi = timings.roshan_window(killed, turbo)
-                    yield Advice(f"Roshan down — respawns {mmss(lo)}–{mmss(hi)}", Priority.INFO, "timer",
-                                 key=f"rosh_dead@{killed}", speech=None)
+        previous = mem.get("roshan_killed_clock")
+        objectives.observe(s, mem, ctx.new_events, getattr(ctx, "prev", None))
         killed = mem.get("roshan_killed_clock")
         if killed is not None and not s.paused:
-            lo, hi = timings.roshan_window(killed, turbo)
+            lo, hi = timings.roshan_window(killed, turbo, timings.roshan_kills(mem))
+            if previous != killed and s.clock - killed < 30:
+                yield Advice(f"Roshan down — respawns {mmss(lo)}–{mmss(hi)}", Priority.INFO, "timer",
+                             key=f"rosh_dead@{killed}", speech=None)
             if lo - 20 <= s.clock < lo:
+                label = i18n.tr("Roshan window opens")
+                speech = (f"Roshan can spawn in {lo - s.clock}" if i18n.language() == "en"
+                          else _countdown(label, lo - s.clock))
                 yield Advice(f"Roshan window opens at {mmss(lo)}", Priority.NORMAL, "timer",
-                             key=f"rosh_lo@{killed}", speech="Roshan can spawn in 20")
+                             key=f"rosh_lo@{killed}", speech=speech,
+                             speak=lo - s.clock >= MIN_SPEECH_S, ttl_s=lo - s.clock, recheck=_still_current(ctx),
+                             stale_s=min(lo - s.clock, COUNTDOWN_STALE_S),
+                             timer_label=f"{label} · {mmss(lo)}")
             if hi <= s.clock < hi + 5:
-                yield Advice("Roshan is definitely up", Priority.NORMAL, "timer",
-                             key=f"rosh_hi@{killed}", speech="Roshan is up")
+                if objectives.can_check_pit(s):
+                    yield Advice("Check the pit", Priority.NORMAL, "timer", key=f"rosh_hi@{killed}",
+                                 speech="Check the pit", recheck=lambda: (
+                                     ctx.store.current is not None and ctx.store.current.in_game
+                                     and mem.get("roshan_killed_clock") == killed
+                                     and objectives.can_check_pit(ctx.store.current)))
+                else:
+                    yield Advice(f"{i18n.tr('Roshan window closes')} · {mmss(hi)}", Priority.INFO, "timer",
+                                 key=f"rosh_hi@{killed}", speak=False)
 
         if not s.has_hero:
             return
-        holding = s.has_item("item_aegis")
-        if holding and "aegis_clock" not in mem:
-            mem["aegis_clock"] = s.clock
-        elif not holding:
-            mem.pop("aegis_clock", None)
         got = mem.get("aegis_clock")
-        if got is not None:
+        if got is not None and s.has_items_section:
             expires = got + timings.aegis_s(turbo)
             if expires - 30 <= s.clock < expires:
-                yield Advice("Aegis expires in 30s — use it or lose it", Priority.HIGH, "timer",
-                             key=f"aegis@{got}", speech="Aegis ends in 30")
+                label = i18n.tr("Aegis expires")
+                speech = (f"Aegis ends in {expires - s.clock}" if i18n.language() == "en"
+                          else _countdown(label, expires - s.clock))
+                yield Advice(f"{label} · {mmss(expires)}", Priority.HIGH, "timer",
+                             key=f"aegis@{got}", speech=speech,
+                             speak=expires - s.clock >= MIN_SPEECH_S, ttl_s=expires - s.clock,
+                             recheck=_still_current(ctx, aegis=True),
+                             stale_s=min(expires - s.clock, COUNTDOWN_STALE_S),
+                             timer_label=f"{label} · {mmss(expires)}")
 
 
 class DayNight(Rule):
@@ -158,7 +217,11 @@ class DayNight(Rule):
             return
         half = timings.DAY_NIGHT_CYCLE_S // 2
         flip = s.clock - s.clock % half
-        if s.clock >= timings.ROSHAN_ROAMS_FROM:
+        killed = ctx.mem.get("roshan_killed_clock")
+        latest = 0
+        if killed is not None:
+            _, latest = timings.roshan_window(killed, game_mode.of(ctx.mem).turbo, timings.roshan_kills(ctx.mem))
+        if s.clock >= max(timings.ROSHAN_ROAMS_FROM, latest):
             yield Advice(f"{'Day' if day else 'Night'}: Roshan moves to the {timings.roshan_pit(s.clock)}",
                          Priority.INFO, "timer", key=f"roshpit@{flip}", speech=None)
         elif ctx.cfg.announce_day_night:

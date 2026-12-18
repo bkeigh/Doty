@@ -168,7 +168,7 @@ def line_from_row(row: dict[str, Any], ctx: Context | None, index: int, voiced_m
         spoken = None
     return Line(clock=int(row.get("clock") or 0), text=str(row.get("text") or "").strip(), source=source,
                 rule=str(row.get("rule") or ""), priority=priority, category=category, spoken=spoken, ctx=ctx,
-                index=index, t=float(row.get("t") or 0.0))
+                asked=row.get("asked") is True, index=index, t=float(row.get("t") or 0.0))
 
 
 def is_session_log(path: Path) -> bool:

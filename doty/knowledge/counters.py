@@ -30,7 +30,9 @@ TRAITS = (
           frozenset({"Phantom Assassin", "Troll Warlord", "Juggernaut", "Sven", "Ursa", "Slark", "Faceless Void",
                      "Lifestealer", "Monkey King", "Drow Ranger", "Sniper", "Chaos Knight", "Wraith King", "Luna",
                      "Medusa", "Templar Assassin", "Gyrocopter", "Muerta"})),
-    Trait("evasion", "Evasion (your attacks miss)", ("monkey_king_bar", "bloodthorn", "javelin"),
+    # (Javelin left the game in 7.42; Bloodthorn lost Pierce then, but its active still makes attacks on the target
+    # never miss.)
+    Trait("evasion", "Evasion (your attacks miss)", ("monkey_king_bar", "bloodthorn"),
           frozenset({"Phantom Assassin", "Windranger", "Brewmaster", "Monkey King"})),
     Trait("healing", "Strong healing or regen", ("spirit_vessel", "skadi", "orb_of_corrosion"),  # (Shiva's: not since 7.41)
           frozenset({"Necrophos", "Alchemist", "Huskar", "Morphling", "Dazzle", "Oracle", "Omniknight", "Abaddon",

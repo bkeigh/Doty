@@ -652,13 +652,17 @@ class TimersPanel(Card):
             h.setContentsMargins(0, 3, 0, 3)
             h.setSpacing(10)
             name = label("")
+            name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             bar = _Countdown()
+            at = label("", "faint")
+            row._at = at
             when = QLabel("")
             when.setObjectName("num")
             when.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             when.setMinimumWidth(44)
             h.addWidget(name, 1)
             h.addWidget(bar, 0, Qt.AlignVCenter)
+            h.addWidget(at)
             h.addWidget(when)
             if i:
                 line = QWidget()
@@ -682,6 +686,9 @@ class TimersPanel(Card):
             t = timers[i]
             soon = t["in_s"] <= 30
             name.setText(t["label"])
+            row._at.setText("@ " + mmss(t["at"]) if "at" in t else "")
+            row._at.setVisible("at" in t)
+            name.setToolTip(t["label"])
             name.setStyleSheet(f"font-size: 10.5pt; color: {theme.AMBER if soon else theme.TEXT};"
                                f" font-weight: {700 if soon else 500};")
             when.setText(mmss(t["in_s"]))

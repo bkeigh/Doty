@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from ..config import CACHE_DIR
-from .constants import NOT_BUILD_TARGETS, STANDALONE_TARGETS, _norm
+from .constants import GONE_ITEMS, NOT_BUILD_TARGETS, STANDALONE_TARGETS, _norm
 from .roles import NAMES as ROLE_NAMES
 
 CARD_VERSION = 1
@@ -214,7 +214,8 @@ def _parts(key: str, items: dict, depth: int = 0) -> set[str]:
 def _finished(key: str, items: dict) -> bool:
     """A finished item worth naming in a build (not a component, a consumable or a recipe)."""
     data = items.get(key) or {}
-    if not data or key in NOT_BUILD_TARGETS or key.startswith("recipe_") or _num(data.get("cost")) < 500:
+    if not data or key in NOT_BUILD_TARGETS or key in GONE_ITEMS or key.startswith("recipe_") \
+            or _num(data.get("cost")) < 500:  # (gone items: a blended card still has pre-patch games)
         return False
     return bool(data.get("components")) or key in STANDALONE_TARGETS
 

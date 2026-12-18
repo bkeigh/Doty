@@ -40,6 +40,13 @@ def _said(gate, adv, now):
     return adv.speak
 
 
+def all_heard(dangers):
+    """Every danger call was said, except a call to get out repeated within speech.DANGER_ONCE_S of one that was."""
+    said = [x.clock for x in dangers if x.said and speech.calls_retreat(x.text)]
+    return all(x.said or (speech.calls_retreat(x.text) and any(0 <= x.clock - c <= speech.DANGER_ONCE_S for c in said))
+               for x in dangers)
+
+
 # the setting --------------------------------------------------------------------------------------------------------
 def test_how_much_doty_talks_defaults_by_level_and_round_trips(tmp_path):
     assert speech.talk_of(CoachConfig()) == "normal"
@@ -96,13 +103,68 @@ def test_danger_and_what_the_player_asked_for_are_always_said():
     assert _said(gate, _line("Buy a Magic Wand."), 100.0)
     game.fighting = True
     assert _said(gate, _line("Back off, low HP", Priority.CRITICAL, "survival"), 101.0)
-    assert _said(gate, _line("Back off now: three are missing.", Priority.HIGH, "trigger", "coach"), 101.5)
+    assert _said(gate, _line("Use Glimmer Cape on yourself.", Priority.CRITICAL, "survival"), 101.2)  # (a different call)
+    assert _said(gate, _line("Back off now: three are missing.", Priority.HIGH, "trigger", "coach"), 101.0 + 7)
     assert _said(gate, _line("Farm the triangle next.", Priority.HIGH, "coach", "coach", asked=True), 102.0)
     assert not _said(gate, _line("Bounty runes in 15s.", Priority.NORMAL, "timer"), 103.0)  # mid-fight: held
     assert not _said(gate, _line("No TP scroll — buy one", Priority.NORMAL, "survival"), 140.0)  # (not act-now)
     # Danger calls don't use up the budget or the gap.
     game.fighting = False
     assert _said(gate, _line("Push mid after this."), 150.0)
+
+
+def test_a_call_to_get_out_is_said_once():
+    """Real games: "Get out now", then a second later the coach's "Pull back to your tower now; you're too low to
+    stay." One call in your ear; the second is on the card."""
+    gate, game = _gate("normal")
+    game.fighting = True
+    first = _line("29% of your HP gone in 2 seconds — get out before the next hit", Priority.CRITICAL, "survival",
+                  ask="retreat")
+    again = _line("Pull back to your tower now; you're too low to stay.", Priority.HIGH, "trigger", "coach")
+    assert _said(gate, first, 853.0) and not _said(gate, again, 854.0) and again.display
+    assert gate.echoes == 1
+    assert _said(gate, _line("Back off, low HP", Priority.CRITICAL, "survival", ask="retreat"), 853.0 + 10)
+    asked = _line("Walk back to your tower.", Priority.HIGH, "coach", "coach", asked=True)
+    assert _said(gate, asked, 864.0)  # (what the player asked for is always said)
+
+
+def test_a_retreat_word_after_something_else_is_not_an_emergency():
+    assert speech.calls_retreat("Step back toward your tower, Naga Siren is close.")
+    assert speech.calls_retreat("Low HP (28%) and dropping — back off")
+    assert speech.calls_retreat("Your HP is low, back off.")
+    assert not speech.calls_retreat("Buy Blade Mail now, then head back to your side.")  # (a real coach line)
+    assert not speech.calls_retreat("If they show up, back off.")
+    assert not speech.calls_retreat("Don't leave the lane yet.")
+    assert not speech.danger(Priority.HIGH, "trigger", "Buy Blade Mail now, then head back to your side.")
+    assert speech.danger(Priority.HIGH, "trigger", "Back off now, they burst you fast.")
+
+
+def test_one_item_or_one_rune_is_said_once_not_twice():
+    """Real games: "You can finish Blade Mail" and the coach's "Buy Blade Mail now" in the same second; "Power rune
+    in 15s", then "Grab the power rune with your team" fifteen seconds later."""
+    owned = {"left": 450}
+    gate, _game = _gate("more", buys=lambda text, snap: {"item_blade_mail"} if "Blade Mail" in text else set(),
+                        cost_left=lambda item, snap: owned["left"])
+    assert _said(gate, _line("You can finish Blade Mail: 450 gold covers the rest", key="afford:item_blade_mail"), 617.0)
+    echo = _line("Buy Blade Mail now, then head back to your side.", Priority.HIGH, "trigger", "coach")
+    assert not _said(gate, echo, 617.0) and not echo.held  # (not held to be said later either)
+    assert gate.release(640.0) == []
+    assert _said(gate, _line("Buy Blade Mail before the fight.", Priority.HIGH, "coach", "coach"), 617.0 + 40)
+
+    gate, _game = _gate("more")
+    assert _said(gate, _line("Power rune in 15s (6:00)", category="runes"), 345.0)
+    assert not _said(gate, _line("Grab the power rune with your team, then return to lane.", Priority.HIGH,
+                                 "trigger", "coach"), 360.0)
+    assert _said(gate, _line("Wisdom shrines in 15s (7:00)", category="timer"), 405.0)  # (another subject)
+    assert _said(gate, _line("Bounty and power runes in 15s (8:00)", category="runes"), 465.0)
+    # A held line about the same subject is dropped once the subject has been said while it waited.
+    gate, _game = _gate("normal")
+    assert _said(gate, _line("Push the top tower."), 100.0)
+    held = _line("Check the power rune.", Priority.NORMAL, "coach", "coach")
+    assert not _said(gate, held, 102.0) and held.held
+    assert _said(gate, _line("Power rune in 15s (6:00)", category="runes"), 112.0)  # (a timer outscores it)
+    assert gate.release(113.0) == [] and not held.speak and not held.held
+    assert speech.calls_retreat("Teleport home now.") and not speech.calls_retreat("Teleport home next time.")
 
 
 def test_quiet_after_a_fight_and_dead_is_a_good_moment():
@@ -296,7 +358,7 @@ def test_a_flood_is_brought_down_to_the_budget(talk):
     card = scorecard([match])["overall"]
     assert card["checks"]["rate"]["failed"] == 0 and card["checks"]["coach_budget"]["failed"] == 0
     dangers = [x for x in match.lines if speech.danger(x.priority, x.category, x.text)]
-    assert dangers and all(x.said for x in dangers)  # no danger call dropped
+    assert dangers and all_heard(dangers)  # no danger call dropped (a repeat of one just said aside)
     minutes = (match.end_clock - match.start_clock) / 60
     assert card["said"] / minutes <= speech.TALK[talk].per_min
     assert match.talk == talk

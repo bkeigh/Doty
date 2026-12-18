@@ -256,7 +256,7 @@ per minute, so there the match can't correct what your history says. The TURBO t
 Still unverified, all waiting on one recorded Turbo match:
 - `mode.PACE` (items in about half the time) is derived from Turbo's doubled gold and experience, not measured.
 - The experience-per-minute thresholds that tell Turbo from normal.
-- Turbo's neutral-tier times (taken as half of 7.41's) and the Tormentor's (not announced at all).
+- Turbo's neutral-tier times (estimated at 7:30, 15:00 and 25:00 on 7.42).
 - Whether the game data has a field that gives the mode away after all (`sections.json` from a capture).
 
 ## Built after the tenth pass: choosing a language, and voices that speak it (2026-11-10)
@@ -402,6 +402,33 @@ the Profile page showing your habits.
 
 Not yet: whether the windows (5 s to press an item, 8 s and 600 units to back off) fit real games; calls the
 game data can't check (push, group, smoke, ward) aren't judged.
+
+## Patch 7.42 (2026-11-18, the day it came out)
+
+Valve's 7.42 notes (dota2.com/datafeed, 128 heroes, 84 items, new neutral camps) were read in full and checked
+against everything Doty states as a fact:
+- **Timers:** Tormentors at 15:00 (was 20:00); four neutral tiers at 0:00, 15:00, 30:00 and 50:00 (Tier 5 gone,
+  unlimited Madstones from 65:00); Roshan's respawn shortens by a minute with each kill, to a 5:00 floor, so Doty
+  counts the kills and its window, the app's countdown and the coach's state follow it; the Glyph's two charges.
+- **The coach** is told what 7.42 changed that its memory gets wrong (Item Potency and illusions, passive gold,
+  base health, removed and new items, Bloodthorn's lost Pierce, the Invisibility rune's disguise, the Tormentor's
+  Greater Horn of Battle).
+- **Items gone from the shop** (Javelin, Khanda, Helm of the Overlord: `constants.GONE_ITEMS`) are never a build
+  target, a "buy" call or a hero-card item, even while OpenDota's data and the first days' blended cards still
+  hold 7.41 games. Javelin left the evasion counters.
+- **Map:** the mid towers moved by Valve's distances and the Dire fountain moved; the Twin Gates aren't marked
+  until a 7.42 map dump gives their new place.
+- **Spells:** the audit (`python -m doty.knowledge.judgement --audit`) on dotaconstants' 7.42 data reads the
+  reworks (Leshrac's Nihilism, Chaos Knight's and Lycan's innates, Chen's Zealot, Undying's Zombie Bite) sensibly;
+  two corrections were added (Dazzle's Through the Realm is not a root on enemies; Lycan's Pack Hunter can't be
+  dispelled). Everything else (abilities, items, recipes, hero cards, skill orders) follows dotaconstants and
+  OpenDota, which already have 7.42; hero cards blend 7.41's games for the first three days, as before.
+- Tests: `tests/test_patch_742.py`.
+
+Still unverified: whether Roshan's first kill already shortens the respawn (Doty's window spans both readings:
+7:00-11:00 after the first kill); the Twin Gates' new positions; Turbo's neutral tiers and Roshan window (taken
+as half a normal game's). The [Tormentor changelog](https://liquipedia.net/dota2/Tormentor/Changelogs)
+confirms the first Turbo spawn at 7:30.
 
 ## Linux (partly done, November 2026: built and tested on Windows, not yet run on a Linux desktop)
 

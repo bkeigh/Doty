@@ -19,6 +19,7 @@ SOURCES = [*sorted((ROOT / "doty" / "ui").glob("*.py")), *sorted((ROOT / "doty" 
            ROOT / "doty" / "knowledge" / "lessons.py", ROOT / "doty" / "overlay.py", ROOT / "doty" / "tray.py",
            ROOT / "doty" / "checks.py", ROOT / "doty" / "review.py", ROOT / "doty" / "hud.py",
            ROOT / "doty" / "knowledge" / "stats.py", ROOT / "doty" / "knowledge" / "profile.py",
+           ROOT / "doty" / "knowledge" / "objectives.py",
            ROOT / "doty" / "kokoro.py", ROOT / "doty" / "kitten.py", ROOT / "doty" / "coach" / "backends.py"]
 OUT = ROOT / "doty" / "locales" / "en.json"
 SKIP_CALLS = {"print", "getattr", "setattr", "hasattr", "setObjectName", "setProperty", "property", "get",
@@ -71,6 +72,11 @@ def _docstrings(tree: ast.AST) -> set[int]:
 
 def extract() -> list[str]:
     found: set[str] = set()
+    # Only the Spawn labels are player-facing. The rest of timings.py is model context.
+    timings = ast.parse((ROOT / "doty" / "knowledge" / "timings.py").read_text(encoding="utf-8"))
+    for call in ast.walk(timings):
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "Spawn":
+            found.add(ast.literal_eval(call.args[1]))
     for path in SOURCES:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         docs = _docstrings(tree)

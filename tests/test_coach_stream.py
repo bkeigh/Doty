@@ -69,6 +69,45 @@ async def test_streams_card_then_speaks_each_sentence(coach_env):
     assert "server-side-fallback-2026-07-01" in fake.headers[0].get("anthropic-beta", "")
 
 
+LONG = ("You walked deep on their side and the enemy team caught you. When you respawn, farm your own side and buy "
+        "Black King Bar next. Never walk without a TP scroll.")
+
+
+async def test_a_long_answer_says_its_start_and_shows_the_rest(coach_env):
+    """A real death answer ran to 45 words, fifteen seconds of speech. The voice says the first sentences up to
+    llm.SPOKEN_WORDS; the card keeps all of it; a typed question is said in full."""
+    from doty.coach import llm, prompts
+
+    coach, fake, rec, kb = coach_env
+    fake.reply = LONG
+    coach._ask_on_loop("now")
+    await _wait_inflight(coach)
+    spoken = [a.text for a in rec.items if not a.display]
+    card = [a for a in rec.items if a.display][-1]
+    assert spoken == ["You walked deep on their side and the enemy team caught you."]
+    assert card.final and card.text == LONG and card.heard
+    assert sum(len(s.split()) for s in spoken) <= llm.SPOKEN_WORDS
+    assert prompts.SPOKEN_FIRST in fake.requests[-1]["messages"][0]["content"][-1]["text"]
+
+    rec.items.clear()
+    coach._question_on_loop("Why did I die?", "PRESSSHOT")
+    await _wait_inflight(coach)
+    spoken = " ".join(a.text for a in rec.items if not a.display)
+    assert spoken == LONG
+    assert prompts.SPOKEN_FIRST not in fake.requests[-1]["messages"][0]["content"][-1]["text"]
+
+
+def test_the_voice_never_skips_ahead():
+    from doty.coach.llm import SPOKEN_WORDS, _voice_room
+
+    voice = [True, 0]
+    long_first = " ".join(["word"] * (SPOKEN_WORDS + 5)) + "."
+    assert _voice_room("death", voice, long_first)  # (the first sentence is always said)
+    assert not _voice_room("death", voice, "Buy a TP.") and not _voice_room("death", voice, "Go.")
+    voice = [True, 0]
+    assert all(_voice_room("question", voice, long_first) for _ in range(3))
+
+
 async def test_second_ask_is_instant_from_cache(coach_env):
     coach, fake, rec, kb = coach_env
     coach._ask_on_loop("now")

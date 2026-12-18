@@ -84,6 +84,18 @@ The app (`doty app`, the desktop shortcut) wraps the same engine:
     no AI. On two real matches it had all ten 10 s into the pre-game, where the top-bar reader stopped at 7
     (portraits that don't look like Valve's default picture). Illusions and leftovers are filtered: an icon
     whose team disagrees with it, plain circles at the map's origin, a hero seen on both sides.
+  - **Who is near you** (`nearby.py`, from the same minimap list): living allies with their distance and
+    the enemies on your minimap right now. An entry with vision range 0 is a dead ally or an enemy marker
+    frozen in the fog, and doesn't count. The coach gets it as `near_you` (with the confirmed enemies the
+    minimap doesn't show), prepared calls get `alone`, `allies_near`, `enemies_near` and `enemies_seen`,
+    and the death answer and review get how many allies were near in your last seconds (a lone death is
+    its own cause). Before, the coach judged this from the minimap picture and said "you're alone" with
+    allies 300 units away in about half its "alone" lines (seven real matches).
+  - **Checks on every line** (`Coach._map_wrong`, inside `_wrong_fact`): a line that calls you alone with
+    an ally within 1,500 units, says you're past the river while you're well inside your own half, or puts
+    a hero on the wrong team ("stay near" an enemy, "kill" an ally, "your team has" an enemy pick:
+    `lineup.wrong_side`) is dropped, as a live tip, a prepared call as it fires, or a sentence of an
+    answer. The bench scores the first two as `wrong_map`.
   - **Checks before showing:** live tips that are late (`WATCH_STALE_S`), arrive after a death or during a
     fight (`GameStateStore.in_fight`), name heroes outside a complete lineup, or suggest items the hero's
     players don't buy are dropped. Screen drawings are dropped once the camera has moved or a few seconds
@@ -456,10 +468,16 @@ Same rule as the twelfth: code supplies the facts, the AI the judgement.
 
 - **One gate for what is said out loud** (`speech.py`, `SpeechGate`). The advice bus runs it on every line
   before anyone sees it (`AdviceBus.gate`); it decides only what is heard, so the feed and the overlay still get
-  everything. In order: danger calls and answers the player asked for are always said; nothing else in a fight
+  everything. In order: danger calls and answers the player asked for are always said, except a second call to
+  get out within `DANGER_ONCE_S` of one (it goes on the card); a retreat word counts as a danger call only when
+  nothing comes before it in its sentence (`calls_retreat`: "Buy Blade Mail, then head back" is a buy line);
+  nothing else in a fight
   or just after one; a budget of lines a minute and gaps between lines (longer between two coach lines), set by
   `CoachConfig.talk` (`TALK`: less / normal / more; "" = by level, "less" for experienced and top players); one
-  item named in buy lines a capped number of times, rules and coach together, until a part of it is bought. A
+  item named in buy lines a capped number of times, rules and coach together, until a part of it is bought, and
+  not twice within `ITEM_GAP_S`; one rune, Roshan or shrine call within `TOPIC_GAP_S` (the timer and the coach
+  used to both call each rune). A coach answer nobody typed a question for is said only up to `llm.SPOKEN_WORDS`
+  (its first sentence always), and the prompt asks for the thing to act on first (`prompts.SPOKEN_FIRST`). A
   line that can't be said now waits a short while for a slot (never past its own staleness), then is dropped;
   when several wait, `SCORES` picks the one that most changes the next 30 seconds, with buying and planning
   favoured while dead. `AdviceBus.tick` (every game update) sends held lines whose slot came. The old "When it
@@ -560,8 +578,8 @@ What follows the mode:
   Turbo match). Through `Knowledge.mode`: `typical_time` and `spikes` (so the start card, `ItemPace`, the
   enemy-spike calls and the review), and `build_plan`'s phases. `item_odds` and `win_rate_by` return nothing
   in Turbo (normal-game win rates by timing don't carry over).
-- `timings.spawns(turbo)`, `roshan_window(kill, turbo)`, `aegis_s(turbo)`: Turbo has no Tormentor entry
-  (its time isn't in the source) and neutral tiers at half time.
+- `timings.spawns(turbo)` keeps the rune and Wisdom clocks while scaling Lotus, the first Tormentor
+  and neutral tiers. `roshan_window(kill, turbo, kills)` and `aegis_s(turbo)` use mode-specific durations.
 - Rules: `economy.spendable(snap, mode)` and `survival.Buyback` keep buyback from `mode.at(30:00)`;
   `StashItems` and the secret-shop note are off in Turbo; `FarmCheck` is off in Turbo (no benchmark);
   `EnemySpikes` and `GamePlan` scale their windows; the laning gauge ends at `mode.at(10:00)`.
@@ -571,8 +589,8 @@ What follows the mode:
   closed under its own mode); a Turbo review makes no farm or item-pace focus point and tells the AI the
   mode. The Profile gives Turbo games no score (`Game.turbo`).
 
-Sources for Turbo's rules: the Dota 2 wiki's Game modes page (read 2026-11-09), listed in the module's
-docstring. Not from a source and so not used: the Tormentor's Turbo time, Turbo farm benchmarks.
+The Game modes page and the [timing references](RESEARCH.md) document Turbo's rules.
+The farm checks still need Turbo-specific benchmarks.
 
 ## One answer to "what to buy" (the tenth pass)
 
@@ -600,8 +618,14 @@ of its own from `Stats`.
 
 ## The overlay's strip and drawings (the ninth pass)
 
-- **`HudStrip`** (top of the card column): fed once per game second from `Doty._each_second` ->
-  `overlay.set_hud(Doty._hud(snap))`. `Doty._timers` is shared with the app's timers panel.
+- **`HudStrip`** updates on game-clock ticks, fight transitions, pause changes and objective events.
+  `knowledge/objectives.py` supplies both the strip and the Coach page. It groups simultaneous events
+  and selects at most two moments. During combat only an Aegis expiry stays visible. A stalled feed
+  clears the strip after three seconds unless the match is paused.
+- **Clock questions** use `coach/clock.py` after English transcription. The same schedule feeds
+  the model's `coming_up` field. Public Roshan kills establish windows. Inventory plus a pickup
+  timestamp or a witnessed acquisition establishes the player's Aegis expiry. The live coach and
+  replay scorer share checks for impossible rune times and activating an item during a stun.
 - **`MarkLayer`** is still one window over the whole game, but `_frame` calls `update(region)` with the marks'
   patches (`_mark_region`) and the pointer's old and new spots, so Qt clears, paints and hands Windows only
   those. The pointer starts at most `POINTER_FROM` from its target for the same reason.

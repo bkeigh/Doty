@@ -70,6 +70,27 @@ def test_no_source_set_is_a_clear_error():
         update.check("")
 
 
+def test_never_offers_a_previous_installer_for_a_new_tag(server):
+    api, state = server
+    state["tag"] = "v0.2.1"
+    with pytest.raises(update.UpdateError, match="no installer"):
+        update.check("me/doty", current="0.2.0", api=api)
+
+
+def test_production_links_are_paired_and_belong_to_this_release(monkeypatch):
+    name = "DotySetup-0.2.0.exe"
+    root = "https://github.com/bkeigh/Doty/releases/download/v0.2.0/"
+    data = {"tag_name": "v0.2.0", "assets": [{"name": n, "browser_download_url": root + n}
+                                              for n in (name, name + ".sha256")]}
+    monkeypatch.setattr(update, "_get", lambda url: json.dumps(data))
+    assert update.check("bkeigh/Doty", "0.1.1").installer_name == name
+    data["assets"][1]["browser_download_url"] = root + "wrong.sha256"
+    with pytest.raises(update.UpdateError, match="download links"):
+        update.check("bkeigh/Doty", "0.1.1")
+    data["prerelease"] = True
+    assert update.check("bkeigh/Doty", "0.1.1") is None
+
+
 def test_pre_releases_come_before_their_final_release():
     assert update.newer("v1.2.3", "1.2.3rc2") and update.newer("1.2.3", "v1.2.3-rc.2")
     assert not update.newer("v1.2.3-rc.2", "1.2.3") and update.newer("1.2.3rc3", "1.2.3rc2")

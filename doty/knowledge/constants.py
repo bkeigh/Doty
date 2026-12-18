@@ -40,7 +40,7 @@ REQUESTS_PER_MIN = 50  # OpenDota's free limit is 60 a minute without a key: Dot
 # Valve's own patch notes, as data: what changed for each hero, ability and item in each patch.
 PATCH_FEED = "https://www.dota2.com/datafeed"
 PATCH_NOTES_TTL_S = 7 * 24 * 3600  # (a patch's notes don't change; the list of patches is checked daily)
-PATCH_NOTES_KEPT = 4  # the latest letter patches of the current patch (7.41c, d, e, f)
+PATCH_NOTES_KEPT = 4  # the latest letter patches of the current patch (7.42, then 7.42a, b, c...)
 # dotaconstants' "dispellable", as the match brief puts it.
 DISPEL_WORDS = {"Yes": "any", "Strong Dispels Only": "strong only", "No": "none"}
 SKILLS_TTL_S = 7 * 24 * 3600
@@ -76,6 +76,12 @@ NOT_BUILD_TARGETS = {
 }
 # Big buys with no components that are still worth a reminder.
 STANDALONE_TARGETS = {"blink", "aghanims_shard"}
+# Items Valve took out of the shop ("Item removed from the game" in the patch notes). dotaconstants keeps every
+# item it ever had, and OpenDota's item data and the first days' blended hero cards still hold games from before
+# the patch, so without this a build could point at an item nobody can buy. Add to it on each patch.
+GONE_ITEMS = {
+    "javelin", "angels_demise", "helm_of_the_overlord",  # 7.42 (Khanda is angels_demise)
+}
 
 
 HERO_ALIASES = {  # normalized nickname -> npc name, for names read off the screen or said out loud
@@ -691,12 +697,17 @@ class Knowledge:
         reason). The first also has "short" (what your gold doesn't cover yet), "buy" (the item, or the part of
         it your gold covers now; None while you save), "buy_cost" and "finish". Gold goes to one thing at a
         time, so only the first can ever be "buy now"."""
-        target = self.next_target(hero_npc, clock, owned)
-        if target is None:
+        if n <= 0:
             return []
         names = set(owned)
         have = self.owned_with_parts(names)
-        later = self.build_plan(hero_npc, clock) + self._usual_from_here(hero_npc, clock)
+        plan = self.build_plan(hero_npc, clock)
+        target = self._target_from(hero_npc, clock, owned, names, have, plan)
+        if target is None:
+            return []
+        # The HUD and affordability rule only need one item. Don't fetch a second role build
+        # or rank the rest of the shop on every game update.
+        later = plan + self._usual_from_here(hero_npc, clock) if n > 1 else []
         boots = self._boots_upgrade(target)
         out: list[dict[str, Any]] = []
         for item in dict.fromkeys([target] + later):
@@ -903,7 +914,7 @@ class Knowledge:
         for Battle Fury), which make bad "you can afford" reminders."""
         short = item.removeprefix("item_")
         data = self.items.get(item) or {}
-        if short in NOT_BUILD_TARGETS or int(data.get("cost") or 0) < 500:
+        if short in NOT_BUILD_TARGETS or short in GONE_ITEMS or int(data.get("cost") or 0) < 500:
             return False
         return bool(data.get("components")) or short in STANDALONE_TARGETS
 
@@ -1144,9 +1155,11 @@ class Knowledge:
         boots is never it. (So a cheap early item you skipped doesn't stay "next" while you're three parts into
         Battle Fury.)"""
         names = set(owned)
-        have = self.owned_with_parts(names)
-        todo = [i for i in self.build_plan(hero_npc, clock)
-                if i not in have and i not in self.skipped and not self.second_boots(i, names)]
+        return self._target_from(hero_npc, clock, owned, names, self.owned_with_parts(names),
+                                 self.build_plan(hero_npc, clock))
+
+    def _target_from(self, hero_npc: str, clock: int, owned, names, have, plan) -> str | None:
+        todo = [i for i in plan if i not in have and i not in self.skipped and not self.second_boots(i, names)]
         held_for = self.held_target(owned)
         if held_for is not None:
             # A step on the way to an item in the plan is that item (a Blade of Alacrity points at Yasha; with
@@ -1243,7 +1256,8 @@ class Knowledge:
             if not counts:
                 continue
             floor = max(3, 0.08 * max(counts.values()))
-            seen |= {by_id[i] for i, n in counts.items() if n >= floor and i in by_id}
+            seen |= {by_id[i] for i, n in counts.items() if n >= floor and i in by_id
+                     and by_id[i].removeprefix("item_") not in GONE_ITEMS}
         return seen
 
     def allowed_items(self, hero_id: int) -> set[str] | None:

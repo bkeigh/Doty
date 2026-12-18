@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import re
-
 import time
 from collections import deque
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 IN_PROGRESS = "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"
@@ -17,14 +17,17 @@ HERO_SELECTION = "DOTA_GAMERULES_STATE_HERO_SELECTION"
 POST_GAME = "DOTA_GAMERULES_STATE_POST_GAME"
 
 EMPTY = "empty"
+_INVENTORY = tuple(f"slot{i}" for i in range(6))
+_BACKPACK = ("slot6", "slot7", "slot8")
+_STASH = tuple(f"stash{i}" for i in range(6))
+_TALENTS = tuple(f"talent_{i}" for i in range(1, 9))
 
 
-def _get(d: Any, *path: str, default: Any = None) -> Any:
-    for key in path:
-        if not isinstance(d, dict) or key not in d:
-            return default
-        d = d[key]
-    return d
+@lru_cache(maxsize=16)
+def _ability_slots(keys: tuple[str, ...]) -> tuple[str, ...]:
+    """Only the slot layout repeats across updates. Never cache a hero or cooldown here."""
+    slots = (k for k in keys if isinstance(k, str) and re.fullmatch(r"ability\d+", k))
+    return tuple(sorted(slots, key=lambda k: int(k.removeprefix("ability"))))
 
 
 @dataclass(frozen=True)
@@ -62,11 +65,19 @@ class Snapshot:
     def __init__(self, raw: dict[str, Any], received_t: float | None = None) -> None:
         self.raw = raw
         self.received_t = received_t if received_t is not None else time.perf_counter()
+        # Several rules, the HUD and the coach read the same slots. Keep the frozen records local to
+        # this payload. Compare against copies of GSI's flat slot dicts so edits to raw still show up.
+        self._item_cache: dict[str, tuple[dict, Item]] = {}
+        self._ability_cache: tuple[dict, list[Ability]] | None = None
+
+    def _section(self, name: str) -> dict:
+        data = self.raw.get(name)
+        return data if isinstance(data, dict) else {}
 
     # map -----------------------------------------------------------------
     @property
     def match_id(self) -> str:
-        return str(_get(self.raw, "map", "matchid", default="") or "")
+        return str(self._section("map").get("matchid") or "")
 
     @property
     def is_demo(self) -> bool:
@@ -76,12 +87,12 @@ class Snapshot:
     @property
     def clock(self) -> int:
         """In-game clock in seconds (negative before the horn)."""
-        return int(_get(self.raw, "map", "clock_time", default=0) or 0)
+        return int(self._section("map").get("clock_time") or 0)
 
     @property
     def game_time(self) -> int:
         """Separate engine counter; events are stamped with it, not the clock."""
-        return int(_get(self.raw, "map", "game_time", default=0) or 0)
+        return int(self._section("map").get("game_time") or 0)
 
     def event_clock(self, ev: dict[str, Any]) -> int:
         """Convert an event's game_time stamp to the in-game clock."""
@@ -91,7 +102,7 @@ class Snapshot:
 
     @property
     def game_state(self) -> str:
-        return _get(self.raw, "map", "game_state", default="") or ""
+        return self._section("map").get("game_state") or ""
 
     @property
     def in_game(self) -> bool:
@@ -105,27 +116,27 @@ class Snapshot:
     @property
     def custom_game(self) -> bool:
         """An arcade (custom) game: none of Dota's own timings or rules apply."""
-        name = str(_get(self.raw, "map", "customgamename", default="") or "").strip().lower()
+        name = str(self._section("map").get("customgamename") or "").strip().lower()
         return bool(name) and "demo" not in name  # (Demo Hero mode may run as one: it's still Dota)
 
     @property
     def paused(self) -> bool:
-        return bool(_get(self.raw, "map", "paused", default=False))
+        return bool(self._section("map").get("paused", False))
 
     @property
     def daytime(self) -> bool:
-        return bool(_get(self.raw, "map", "daytime", default=True))
+        return bool(self._section("map").get("daytime", True))
 
     @property
     def events(self) -> list[dict[str, Any]]:
-        ev = _get(self.raw, "events", default=None)
+        ev = self.raw.get("events")
         if ev is None:
-            ev = _get(self.raw, "map", "events", default=None)
+            ev = self._section("map").get("events")
         return ev if isinstance(ev, list) else []
 
     # player --------------------------------------------------------------
     def player(self, key: str, default: Any = 0) -> Any:
-        return _get(self.raw, "player", key, default=default)
+        return self._section("player").get(key, default)
 
     @property
     def team(self) -> str:
@@ -141,7 +152,7 @@ class Snapshot:
 
     # hero ----------------------------------------------------------------
     def hero(self, key: str, default: Any = None) -> Any:
-        return _get(self.raw, "hero", key, default=default)
+        return self._section("hero").get(key, default)
 
     @property
     def hero_name(self) -> str:
@@ -173,7 +184,8 @@ class Snapshot:
 
     @property
     def hp_pct(self) -> float:
-        return self.hp / self.max_hp if self.max_hp else 1.0
+        mx = self.max_hp
+        return self.hp / mx if mx else 1.0
 
     @property
     def mana_pct(self) -> float:
@@ -202,52 +214,59 @@ class Snapshot:
 
     @property
     def talents_taken(self) -> int:
-        return sum(1 for i in range(1, 9) if self.hero(f"talent_{i}", False))
+        hero = self._section("hero")
+        return sum(1 for key in _TALENTS if hero.get(key))
 
     # items ---------------------------------------------------------------
-    def _items(self, prefix: str, count: int) -> list[Item]:
+    def _items(self, slots: tuple[str, ...]) -> list[Item]:
+        items = self._section("items")
         out: list[Item] = []
-        for i in range(count):
-            slot = f"{prefix}{i}"
-            data = _get(self.raw, "items", slot, default=None)
+        for slot in slots:
+            data = items.get(slot)
             if not isinstance(data, dict):
                 continue
             name = data.get("name", EMPTY)
             if not name or name == EMPTY:
                 continue
-            out.append(Item(
+            cached = self._item_cache.get(slot)
+            if cached and data == cached[0]:
+                out.append(cached[1])
+                continue
+            item = Item(
                 name=name,
                 slot=slot,
                 charges=int(data.get("charges", 0) or 0),
                 cooldown=float(data.get("cooldown", 0) or 0),
                 can_cast=bool(data.get("can_cast", False)),
                 passive=bool(data.get("passive", False)),
-            ))
+            )
+            self._item_cache[slot] = (data.copy(), item)
+            out.append(item)
         return out
 
     @property
     def inventory(self) -> list[Item]:
-        return self._items("slot", 6)
+        return self._items(_INVENTORY)
 
     @property
     def backpack(self) -> list[Item]:
-        return [it for it in self._items("slot", 9) if it.slot in ("slot6", "slot7", "slot8")]
+        return self._items(_BACKPACK)
 
     @property
     def stash(self) -> list[Item]:
-        return self._items("stash", 6)
+        return self._items(_STASH)
 
     @property
     def teleport(self) -> Item | None:
-        found = self._items("teleport", 1)
+        found = self._items(("teleport0",))
         return found[0] if found else None
 
     @property
     def neutral(self) -> Item | None:
-        found = self._items("neutral", 2)
+        found = self._items(("neutral0", "neutral1"))
         return found[0] if found else None
 
-    def _consumed(self) -> list[str]:
+    def _consumed(self, held: list[str] | set[str]) -> list[str]:
         """Aghanim's Shard and a Scepter that was consumed (Roshan's blessing, Alchemist's gift): owned, though
         they're in no slot. Without this the Shard stays "the next item to buy" for the rest of the game."""
         out = []
@@ -257,23 +276,23 @@ class Snapshot:
             out.append("item_ultimate_scepter")
             # With no Scepter in a slot, its effect comes from a consumed Blessing: owning that too keeps
             # "finish Aghanim's Blessing" from being the next item for the rest of the game.
-            if not any(it.name == "item_ultimate_scepter" for it in self.inventory + self.backpack + self.stash):
+            if "item_ultimate_scepter" not in held:
                 out.append("item_ultimate_scepter_2")
         return out
 
     def all_item_names(self) -> set[str]:
         names = {it.name for it in self.inventory + self.backpack + self.stash}
+        names.update(self._consumed(names))
         for extra in (self.teleport, self.neutral):
             if extra:
                 names.add(extra.name)
-        names.update(self._consumed())
         return names
 
     def item_list(self) -> list[str]:
         """Every item you hold, repeats included (inventory, backpack and stash, plus a consumed Shard or
         Scepter): what counts towards building the next item (Knowledge.cost_left)."""
         held = [it.name for it in self.inventory + self.backpack + self.stash]
-        return held + [name for name in self._consumed() if name not in held]
+        return held + [name for name in self._consumed(held) if name not in held]
 
     def ready_items(self) -> frozenset[str]:
         """Items you could use right now: in your inventory (or the TP and neutral slots), off cooldown
@@ -291,12 +310,14 @@ class Snapshot:
     # abilities -----------------------------------------------------------
     @property
     def abilities(self) -> list[Ability]:
+        section = self._section("abilities")
+        if not section:
+            return []
+        cached = self._ability_cache
+        if cached and section == cached[0]:
+            return cached[1].copy()
         out: list[Ability] = []
-        section = self.raw.get("abilities")
-        if not isinstance(section, dict):
-            return out
-        slots = [k for k in section if re.fullmatch(r"ability\d+", str(k))]  # (skip any other key Dota adds)
-        for key in sorted(slots, key=lambda k: int(k.removeprefix("ability"))):
+        for key in _ability_slots(tuple(section)):
             a = section[key]
             if not isinstance(a, dict):
                 continue
@@ -308,6 +329,8 @@ class Snapshot:
                 can_cast=bool(a.get("can_cast", False)),
                 passive=bool(a.get("passive", False)),
             ))
+        data = {k: v.copy() if isinstance(v, dict) else v for k, v in section.items()}
+        self._ability_cache = (data, out.copy())
         return out
 
     @property
@@ -331,6 +354,7 @@ class HistoryPoint:
     gold: int
     alive: bool
     flags: frozenset[str] = frozenset()  # disables on your hero (stunned, hexed, silenced...)
+    allies_near: int = -1  # living allies within nearby.CLOSE, from the minimap list (-1: not known)
 
 
 # What GSI says is on your hero, as the death summary names it (GSI's field on the right).
@@ -383,7 +407,20 @@ def death_summary(history: "list[HistoryPoint]", last_alive: Snapshot | None, di
                 "near the river" if depth > -1000 else "on your own side")
         tp = last_alive.teleport
         out["tp_ready"] = tp is not None and tp.cooldown <= 0
+    near = [p.allies_near for p in points if p.allies_near >= 0]
+    if near:  # (the most there were in those seconds: allies who died first in the same fight still count)
+        most = max(near)
+        out["allies_nearby"] = ("none within 3,000 units in your last seconds: you were alone" if most == 0 else
+                                f"{most} within 3,000 units in your last seconds")
     return out
+
+
+def allies_near(snap: Snapshot) -> int:
+    """Living allies within a few seconds' walk (nearby.CLOSE) of the player's hero; -1 when it can't be told."""
+    from . import nearby
+
+    near = nearby.read(snap)
+    return -1 if near is None else len(near.allies_within(nearby.CLOSE))
 
 
 class GameStateStore:
@@ -416,7 +453,7 @@ class GameStateStore:
         self.just_died = self.just_respawned = False
         if snap.has_hero:
             self.history.append(HistoryPoint(snap.received_t, snap.clock, snap.hp_pct, snap.gold, snap.alive,
-                                             disables(snap)))
+                                             disables(snap), allies_near(snap)))
             if self.previous is not None and self.previous.has_hero and self._ult_cast(self.previous, snap):
                 self.memory["fight_t"] = snap.received_t  # an ultimate just went off: that's a fight, even at full HP
             self._note_death(snap)
@@ -498,13 +535,21 @@ class GameStateStore:
         self.match_id = match_id
 
     def new_events(self, snap: Snapshot) -> list[dict[str, Any]]:
-        """Events not seen before in this match (GSI resends a rolling list)."""
+        """Events not seen before in this match. One bad row mustn't drop the rest of the GSI update."""
         fresh = []
         for ev in snap.events:
+            if not isinstance(ev, dict) or not isinstance(ev.get("event_type"), str) or not ev["event_type"]:
+                continue
             key = (ev.get("game_time"), ev.get("event_type"), ev.get("player_id"), ev.get("team"))
-            if key not in self.seen_events:
+            try:
+                if key in self.seen_events:
+                    continue
+                if "game_time" in ev:
+                    int(ev["game_time"])  # Snapshot.event_clock accepts numbers and numeric strings
                 self.seen_events.add(key)
-                fresh.append(ev)
+            except (TypeError, ValueError, OverflowError):  # unhashable field or invalid timestamp
+                continue
+            fresh.append(ev)
         return fresh
 
     FIGHT_DROP = 0.10  # HP lost (fraction of max) within FIGHT_WINDOW_S that means "you're in a fight"

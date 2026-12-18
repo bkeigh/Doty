@@ -22,17 +22,20 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable
 
 from .. import marks as marklib
+from .. import nearby
 from ..advice import Advice, AdviceBus, Priority
 from ..config import CoachConfig
 from .. import triggers as triggerlib
 from ..knowledge import build as buildlib
 from ..knowledge import mode as game_mode
-from ..lineup import Lineup, Sightings, other
+from ..lineup import SIDES, Lineup, Sightings, other, wrong_side
 from ..rules import own_way
 from ..rules.base import mmss
 from ..rules.economy import spendable
 from ..state import GameStateStore, Snapshot
 from . import match_plan as planlib
+from . import clock as game_clock
+from . import practice
 from . import prompts
 from .backends import Backend, BackendError, ClaudeBackend, claude_request, make_backend
 
@@ -150,6 +153,11 @@ WATCH_WIDTH = 1024  # live looks: a smaller screenshot than asks and plans (1280
 # Live tips are one short sentence: a 35-word tip takes ten seconds to say, and the part to act on comes last.
 # 14 words is about five seconds of speech.
 WATCH_WORDS = 14
+# An answer nobody typed a question for (the death answer, the opening plan, the draft, "what now?"): its first
+# sentences up to this many words are said, and the rest is on the card. Real death answers ran to 45 words, about
+# fifteen seconds of speech; the cause and the fix come first (prompts.SPOKEN_FIRST). A typed question is answered in
+# full.
+SPOKEN_WORDS = 22
 REPEAT_S = 120.0  # a live tip that says again what was said this recently goes to the feed, not your ears
 REPEAT_OVERLAP = 0.6  # share of the shorter line's words the two lines have in common
 # Wait this long into a new match for the lineup (read off the top bar) before the opening look, so the
@@ -179,6 +187,7 @@ class Cached:
     clock: int
     alive: bool
     created: float
+    situation: tuple | None = None
 
 
 class Coach:
@@ -598,6 +607,20 @@ class Coach:
             return False
         return self.situation(snap, self.signals() if self.signals else None) == self._quiet_sig
 
+    def _cache_context(self, snap: Snapshot) -> tuple:
+        """What the answer was about when the request started, including fights since the last look."""
+        return (self._match_key(snap), snap.hero_name, snap.deaths, self.store.memory.get("fight_t"),
+                self.situation(snap, self.signals() if self.signals else None))
+
+    def _can_replay(self, answer: Cached, snap: Snapshot) -> bool:
+        """Ask can replay an answer instantly, but a buy, fight or changed map can invalidate it in seconds."""
+        if (answer.alive != snap.alive or not 0 <= snap.clock - answer.clock <= FRESH_FOR_GAME_S
+                or time.monotonic() - answer.created > FRESH_FOR_GAME_S
+                or answer.situation is not None and answer.situation != self._cache_context(snap)):
+            return False
+        # A TP, a small gold change, or a teammate walking up can leave the coarse situation unchanged.
+        return not any(self._bad_sentence(line, snap) for line in SENTENCE_END.split(answer.text))
+
     def _prewarm_watch(self, snap: Snapshot) -> None:
         """The match's first live look would write the prompt cache (the system prompt and this match's brief)
         from cold, which slows its answer. A zero-token request now, while the opening look runs, writes it
@@ -634,10 +657,12 @@ class Coach:
         seen_e, seen_a = self._dead_seen
         dead_e, dead_a = sig.get("enemies_dead"), sig.get("allies_dead")
         self._dead_seen = (seen_e if dead_e is None else dead_e, seen_a if dead_a is None else dead_a)
-        if dead_e is not None and seen_e is not None and dead_e >= 2 > seen_e:
-            return f"{int(dead_e)} enemies are dead right now: a window for an objective"
-        if dead_a is not None and seen_a is not None and dead_a >= 2 > seen_a:
-            return f"{int(dead_a)} of the player's allies are dead right now"
+        if None not in (dead_e, dead_a, seen_e, seen_a):
+            lead, prior = dead_e - dead_a, seen_e - seen_a
+            if prior < 2 and nearby.push_advantage(snap, dead_e, dead_a):
+                return f"{int(dead_e)} enemies are dead right now: a window for an objective"
+            if lead <= -2 < prior:
+                return f"{int(dead_a)} of the player's allies are dead right now"
         if self.store.just_respawned:  # (back from a real death, not an Aegis revive mid-fight)
             return "the player just respawned"
         if not prev.alive:
@@ -688,14 +713,16 @@ class Coach:
                                         "coach", source="coach"))
             return
         c = self.cached
-        if (kind == "now" and c and c.alive == snap.alive
-                and 0 <= snap.clock - c.clock <= FRESH_FOR_GAME_S):
+        if kind == "now" and c and self._can_replay(c, snap):
             # Instant answer from the speculative cache; refresh in the background.
             adv = Advice(c.text, Priority.HIGH, "coach", source="coach", trigger_t=time.perf_counter(),
-                         speak=False, heard=True)  # (asked for: always said)
+                         speak=False, heard=True, asked=True)  # (asked for: always said)
             self.bus.publish(adv)
-            self._speak(c.text, adv.id, asked=True)
-            self._launch("now", visible=False)
+            voice = [True, 0]  # same spoken limit as a fresh Ask, with the full answer on the card
+            self._speak(" ".join(s for s in SENTENCE_END.split(c.text) if _voice_room(kind, voice, s)),
+                        adv.id, asked=True)
+            if not self._inflight or self._inflight[2].done():
+                self._launch("now", visible=False)  # keep a running look, including its pending calls and drawings
             return
         self._launch(kind, visible=True)
 
@@ -783,6 +810,14 @@ class Coach:
         if command is not None:  # "skip Black King Bar": done at once, by Doty itself (works with the AI off)
             self._skip_items(*command)
             return
+        if self.language == "en":
+            answer = game_clock.answer(game_clock.subject(question), self.store.current, self.store.memory)
+            if not answer and practice.is_question(question):
+                answer = practice.answer(self.games, self.store.current, self.store.memory)
+            if answer:
+                self.history.append((question, answer))
+                self.bus.publish(Advice(answer, Priority.HIGH, "coach", source="coach", asked=True))
+                return
         if not self.enabled:
             self.bus.publish(Advice(f"Coach is off: {self.status}", Priority.INFO, "coach", source="coach",
                                     speak=False))
@@ -817,12 +852,22 @@ class Coach:
         snap = self.store.current
         if snap is not None and snap.has_hero and not self._trigger_match:
             self._same_match(snap)  # (a look before Doty's first game update: it belongs to this match)
-        match_key = self._trigger_match  # the match this look belongs to
+        generation = self.store.generation  # even back-to-back bot matches can share one match id
         draft = kind == "draft"
         in_match = not screen_only and not draft and snap is not None and snap.has_hero
         if self.backend is None or (not in_match and not (screen_only or draft or kind == "question")):
             return
+
+        def moved_on() -> bool:
+            """A new match, or a draft suggestion that arrives after hero selection ends."""
+            if (in_match or draft) and generation != self.store.generation:
+                return True
+            now = self.store.current
+            return draft and snap is not None and snap.in_draft and (now is None or not now.in_draft)
+
         t0 = time.perf_counter()
+        started = time.monotonic()
+        context = self._cache_context(snap) if in_match and kind in ("watch", "now") else None
         if shot is None and self.cfg.use_screenshot and self.screenshot is not None:
             try:
                 shot, _ms = await asyncio.to_thread(self._grab, kind)
@@ -851,6 +896,8 @@ class Coach:
                                                 self.store.memory.get("lineup_complete", False))}
         else:
             summary = {"status": "not in a match right now (menu, queue, or hero selection)"}
+        if moved_on():
+            return  # the game changed while we were taking the screenshot or looking up draft stats
         if self.history:
             summary["recent_questions"] = [{"q": q, "a": a} for q, a in self.history]
         if kind in ("watch", "draft") and self.said:
@@ -872,7 +919,6 @@ class Coach:
                                        language=self.language, instructions=self.cfg.instructions)
 
         adv = Advice("…", Priority.HIGH, "coach", source="coach", trigger_t=t0, final=False, speak=False)
-        # The player asked for this one (the ask key, a question, a plan): said even when Doty has talked a lot.
         # The player asked for this one (the ask key, a question, a plan), or it is one of the two things the AI
         # says that must be heard: the plan as the game starts and the answer after a death. Said even when Doty
         # has talked a lot (speech.py).
@@ -883,6 +929,9 @@ class Coach:
             self.bus.publish(adv)
         text = ""
         spoken_upto = 0
+        last_view = None
+        checked: dict[tuple[int, str], bool] = {}  # one judgement per finished sentence in this reply
+        voice = [True, 0]  # (still saying this answer's sentences, words said so far: _voice_room)
         first_token_t = None
         early: Advice | None = None  # a live tip said as soon as its sentence was done (see _tip_ready)
         early_done = False
@@ -897,29 +946,41 @@ class Coach:
             # used to go to the main model: up to three Sonnet requests a death, each writing the cache cold.
             api_kind = "now_quiet" if kind == "now" and not visible else kind
             async for chunk in self.backend.stream(prompts.SYSTEM_PROMPT, content, max_tokens, api_kind):
+                if moved_on():
+                    return  # never publish even the first sentence of the previous game's answer
                 if first_token_t is None:
                     first_token_t = time.perf_counter()
                     self.last_ttft_ms = (first_token_t - t0) * 1000.0
                 text += chunk
                 if kind == "watch" and not visible and in_match and not early_done:
-                    tip = _tip_ready(text)
+                    tip = _tip_ready(_tag_lines(text))
                     if tip is not None:
                         # The tip comes first and the prepared calls and drawings after it: say it now
                         # instead of after the whole reply (about a second sooner).
                         early_done = True
                         early = self._early_tip(tip, snap, t0)
+                        if isinstance(early, Advice):  # Ask can reuse the checked tip while its calls still stream
+                            self.cached = Cached(early.text, snap.clock, snap.alive, started, context)
                 if visible:
-                    shown = _strip_tags(text)
+                    view = _stream_view(text)
+                    if view == last_view:
+                        continue  # another token of a hidden DRAW, TRIGGER, etc.
+                    last_view = view
+                    shown, complete = view
                     if kind in ("watch", "draft"):
                         shown = WATCH_TAG.sub("", shown, count=1)  # "SAY:" is for Doty, not for you
                     if in_match:  # (an answer to a question too: asked for is exempt from policy, not from facts)
-                        shown = self._without_bad_sentences(shown, snap, question=kind == "question")
-                    adv.text, adv.created_t = shown, time.perf_counter()
-                    self.bus.publish(adv)
-                    # Speak each completed sentence as soon as it exists.
-                    parts = SENTENCE_END.split(shown)
-                    done = parts[:-1]
+                        shown = self._without_bad_sentences(shown, self.store.current or snap, complete,
+                                                            question=kind == "question", checked=checked)
+                    if adv.text != shown:
+                        adv.text, adv.created_t = shown, time.perf_counter()
+                        self.bus.publish(adv)
+                    # A confirmed tag also completes the last spoken sentence. The rest can take seconds.
+                    parts = SENTENCE_END.split(shown) if shown else []
+                    done = parts if complete else parts[:-1]
                     for sentence in done[spoken_upto:]:
+                        if not _voice_room(kind, voice, sentence):
+                            continue
                         line = self._speak(sentence, adv.id, asked)
                         heard_any, held_any = self._spoken(line, heard_any, held_any)
                     spoken_upto = max(spoken_upto, len(done))
@@ -932,10 +993,8 @@ class Coach:
             return self._fail(adv, visible, str(exc))
         except Exception as exc:  # anything else (a dropped connection mid-reply): this look ends, coaching goes on
             return self._fail(adv, visible, f"Coach error ({exc.__class__.__name__}); try again")
-        if in_match and match_key != self._trigger_match:
-            in_match = False  # a new match began while this look ran: its calls and build are last game's
-            if not visible:
-                return
+        if moved_on():
+            return
         game = snap if in_match else None
         text = _tag_lines(text)
         self._apply_lineup(text, game)
@@ -950,7 +1009,8 @@ class Coach:
         drawn = self._vet_marks(drawn, game, t0)
         shown = _strip_tags(text).strip()
         if visible and in_match and kind not in ("watch", "draft"):
-            shown = self._without_bad_sentences(shown, snap, complete=True, question=kind == "question").strip()
+            shown = self._without_bad_sentences(shown, now_snap or snap, complete=True,
+                                                question=kind == "question", checked=checked).strip()
         if in_match:
             if not self._off("items"):
                 self._apply_build(text, snap)
@@ -971,7 +1031,7 @@ class Coach:
             elif isinstance(early, str):
                 dropped = early
             else:
-                dropped = self._vet_tip(kind, shown, game, snap, t0, in_match)
+                dropped = self._vet_tip(kind, shown, game, now_snap or snap, t0, in_match)
                 if dropped:
                     print(f"[doty] dropped a live tip ({dropped}): {shown[:90]}")
                 elif shown and not visible and not _is_waiting(shown):  # a visible answer has its own card below
@@ -984,13 +1044,13 @@ class Coach:
                     self._keep_evidence(published.id, kind, summary, shot, text)
         if isinstance(early, Advice):
             shown = early.text  # what was said and checked is what Ask replays
-        if kind in ("now", "watch") and in_match and shown and not dropped and not _is_waiting(shown):
-            self.cached = Cached(shown, snap.clock, snap.alive, time.monotonic())
+        elif kind in ("now", "watch") and in_match and shown and not dropped and not _is_waiting(shown):
+            self.cached = Cached(shown, snap.clock, snap.alive, started, context)
         if kind == "question" and question:
             self.history.append((question, shown))
         if visible:
-            remaining = SENTENCE_END.split(shown)[spoken_upto:]
-            if remaining and any(s.strip() for s in remaining):
+            remaining = [part for part in SENTENCE_END.split(shown)[spoken_upto:] if _voice_room(kind, voice, part)]
+            if remaining:
                 heard_any, held_any = self._spoken(self._speak(" ".join(remaining), adv.id, asked), heard_any,
                                                    held_any)
             adv.text, adv.final, adv.created_t, adv.marks = shown, True, time.perf_counter(), drawn
@@ -1017,47 +1077,41 @@ class Coach:
 
     def _vet_tip(self, kind: str, text: str, game: Snapshot | None, snap: Snapshot | None, t0: float,
                  in_match: bool) -> str:
-        """Why a live tip shouldn't be shown at all ('' if it's fine): too late, or it names heroes who
-        aren't in this game or items this hero doesn't buy."""
-        phantom = self._phantom_heroes(text) if in_match else set()
-        odd = self._odd_items(text, snap) if in_match else set()
-        have = self._already_have(text, snap) if in_match else set()
-        unwanted = (self._unwanted(text, snap) or self._has_tp_already(text, snap)) if in_match else ""
-        broke = self._cant_afford(text, snap) if in_match else set()
-        foreign = self._foreign_spells(text) if in_match else []
-        skill = self._wrong_skill(text, snap) if in_match else ""
-        claimed = self._false_ownership(text, snap) if in_match else set()
-        parts = wrong_parts(self.kb, text) if in_match else []
-        return self._too_late(kind, game, t0) or (
-            "names a part that isn't in the item: " + ", ".join(
-                f"{self.kb.item_name(p)} for {self.kb.item_name(w)}" for p, w in parts) if parts else "") or (
-            "asks the player to tell the coach something, or asks them a question" if asks_player(text) else "") or (
-            f"gives a hero a spell that isn't theirs: {', '.join(foreign)}" if foreign else "") or (
-            f"contradicts the skill order Doty says ({skill})" if skill else "") or (
-            f"says the player has what they don't: {', '.join(sorted(self.kb.item_name(i) for i in claimed))}"
-            if claimed else "") or (
-            "talks about the player instead of to them" if META.search(text) else "") or (
-            "starts mid-sentence" if text[:1].islower() else "") or (
-            f"says to buy what you already have (or a second pair of boots): "
-            f"{', '.join(sorted(self.kb.item_name(i) for i in have))}" if have else "") or unwanted or (
-            f"says to buy now what the gold doesn't cover: "
-            f"{', '.join(sorted(self.kb.item_name(i) for i in broke))}" if broke else "") or (
-            "says there's a skill point to spend, but there isn't" if in_match and self._false_skill_claim(text, snap)
-            else "") or (
-            f"names heroes not in this game: {', '.join(sorted(self._display(h) for h in phantom))}"
-            if phantom else "") or (
-            f"suggests items this hero doesn't buy: {', '.join(sorted(self.kb.item_name(i) for i in odd))}"
-            if odd else "")
+        """Check age against the original look (`game`) and the advice against the latest facts (`snap`).
+        A player can buy an item, spend gold or get help before even the first sentence arrives."""
+        late = self._too_late(kind, game, t0)
+        if late:
+            return late
+        if text[:1].islower():
+            return "starts mid-sentence"
+        if not in_match:
+            if asks_player(text):
+                return "asks the player to tell the coach something, or asks them a question"
+            if META.search(text):
+                return "talks about the player instead of to them"
+            return self._map_wrong(text, snap, draft=True) if kind == "draft" else ""
+        have = self._already_have(text, snap)
+        if have:
+            return f"says to buy what you already have (or a second pair of boots): {self._names(have)}"
+        reason = self._unwanted(text, snap) or self._wrong_fact(text, snap)
+        if reason:
+            return reason
+        skill = self._wrong_skill(text, snap)
+        if skill:
+            return f"contradicts the skill order Doty says ({skill})"
+        odd = self._odd_items(text, snap)
+        return f"suggests items this hero doesn't buy: {self._names(odd)}" if odd else ""
 
     def _early_tip(self, raw: str, snap: Snapshot, t0: float) -> "Advice | str | None":
         """A live tip whose sentence is done while the rest of the reply still streams: said now if it's
         worth saying. Returns the advice said, why it was dropped, or None to leave it to the end (a
         quiet note, "waiting", or a repeat, which go to the feed when the reply is complete)."""
         say, tip = parse_watch(_strip_tags(raw).strip())
+        current = self.store.current or snap
         if (not say or not tip or _is_waiting(tip) or self._repeats(tip) or self.cfg.speak_up == "never"
-                or self._overpushed(tip, snap)):
+                or self._overpushed(tip, current)):
             return None
-        dropped = self._vet_tip("watch", tip, snap, snap, t0, True)
+        dropped = self._vet_tip("watch", tip, snap, current, t0, True)
         if dropped:
             print(f"[doty] dropped a live tip ({dropped}): {tip[:90]}")
             return dropped
@@ -1076,9 +1130,12 @@ class Coach:
             # a paid look isn't thrown away because a rune call came first.
             now = self.store.current
             born = (now.alive, now.clock) if now is not None else (True, 0)
+            generation = self.store.generation
+            fight = self.store.memory.get("fight_t")
             adv = Advice(text, Priority.HIGH, "coach", source="coach", trigger_t=t0, marks=drawn,
                          stale_s=min(WATCH_STALE_SPEECH_S, max(0.5, left)), hold_s=TIP_HOLD_S,
-                         recheck=lambda: self._still_right(text, *born))
+                         recheck=lambda: (generation == self.store.generation and fight == self.store.memory.get("fight_t")
+                                          and self._still_right(text, *born)))
         else:
             adv = Advice(text, Priority.INFO, "watching", source="coach", trigger_t=t0, speak=False, overlay=False)
             if self._feed_has(text):
@@ -1135,10 +1192,10 @@ class Coach:
         snap = self.store.current
         if snap is None or not snap.has_hero or snap.alive != alive or self.store.in_fight():
             return False
-        if snap.clock - clock > TIP_HOLD_S:
+        if not 0 <= snap.clock - clock <= TIP_HOLD_S:
             return False
-        return not (self._already_have(text, snap) or self._unwanted(text, snap) or self._has_tp_already(text, snap)
-                    or self._cant_afford(text, snap) or self._held_back(text, snap) or self._repeats(text))
+        return not (self._repeats(text) or self._held_back(text, snap) or self._already_have(text, snap)
+                    or self._unwanted(text, snap) or self._wrong_fact(text, snap))
 
     # "Wrong tip?" ---------------------------------------------------------------
     EVIDENCE_KEPT = 12
@@ -1310,7 +1367,8 @@ class Coach:
         fresh = [t for t in (self._real_items(t) for t in parsed)
                  if t is not None and not self._phantom_heroes(t.say) and not self._odd_items(t.say, snap)
                  and not self._foreign_spells(t.say) and not wrong_parts(self.kb, t.say) and not asks_player(t.say)
-                 and not self._already_have(t.say, snap) and not self._unwanted(t.say, snap, t)]
+                 and not self._already_have(t.say, snap) and not self._unwanted(t.say, snap, t)
+                 and not wrong_side(t.say, self._sides(snap))]
         if fresh:
             self.triggers.arm(fresh)
             if self.on_armed is not None:  # voiced now, in idle time, so the call plays the instant it fires
@@ -1353,6 +1411,8 @@ class Coach:
             self._drop_plan()
             self.cached = None
             self._last_spec_clock = None
+            self._last_spec_wall = self._last_draft_wall = 0.0
+            self._moment = None
             self._was_fighting = False
             self.said.clear()
             self._heard.clear()
@@ -1433,20 +1493,32 @@ class Coach:
         return "says to buy a TP scroll you already have"
 
     def _without_bad_sentences(self, text: str, snap: Snapshot | None, complete: bool = False,
-                               question: bool = False) -> str:
+                               question: bool = False, checked: dict[tuple[int, str], bool] | None = None) -> str:
         """An answer the player is reading and hearing as it arrives (after a death, on the ask key) can't be
         dropped whole like a live tip, so it's checked a sentence at a time: one that sells what the player
         has, passed on or can't pay for, or a TP scroll they hold, is left out. `complete`: the whole answer
         is in, so its last sentence is judged too. `question`: an answer to the player's question, judged on the
-        facts only (_bad_sentence)."""
+        facts only (_bad_sentence). Remember each verdict at its sentence boundary so later chunks neither
+        repeat the work nor change the order of sentences already sent to the voice."""
         if snap is None:
             return text
         parts = SENTENCE_END.split(text)
-        last = parts[-1]
-        if (complete or last.rstrip().endswith((".", "!", "?"))) and self._bad_sentence(last, snap, question):
-            last = ""  # (otherwise the last part may still be arriving: judged once it's complete)
-        return " ".join(p for p in [*(p for p in parts[:-1] if not self._bad_sentence(p, snap, question)), last]
-                        if p)
+        keep = []
+        for index, part in enumerate(parts):
+            if not part:
+                continue
+            key = (index, part)
+            if checked is not None and key in checked:
+                bad = checked[key]
+            elif complete or index < len(parts) - 1:
+                bad = self._bad_sentence(part, snap, question)
+                if checked is not None:
+                    checked[key] = bad
+            else:  # A trailing period could still be a decimal. Recheck when a boundary arrives.
+                bad = part.rstrip().endswith((".", "!", "?")) and self._bad_sentence(part, snap, question)
+            if not bad:
+                keep.append(part)
+        return " ".join(keep)
 
     def _bad_sentence(self, sentence: str, snap: Snapshot, question: bool = False) -> bool:
         """A sentence of an answer that is left out. Facts first, for every answer (`_wrong_fact`); then Doty's
@@ -1461,6 +1533,52 @@ class Coach:
         return bool(self._already_have(sentence, snap) or self._unwanted(sentence, snap)
                     or self._held_back(sentence, snap, asked=True) or bool(self._wrong_skill(sentence, snap)))
 
+    def _map_wrong(self, text: str, snap: Snapshot | None, draft: bool = False) -> str:
+        """Why a line gets the map or the teams wrong ('' if fine): it calls the player alone with an ally beside them
+        or says they're past the river on their own side (nearby.py, from the game data's minimap list), or it puts a
+        hero on the wrong team (lineup.wrong_side). `draft`: a hero-selection look, judged on the picks read so far."""
+        if snap is None:
+            return ""
+        if not draft:
+            wrong = nearby.false_alone(text, nearby.read(snap), self._display) or nearby.wrong_place(text, snap)
+            if wrong:
+                return wrong
+        wrong_team = wrong_side(text, self._sides(snap, draft))
+        if wrong_team:
+            return "puts a hero on the wrong team: " + ", ".join(
+                f"{n} as {'an ally' if said == 'ally' else 'an enemy'}" for n, said in wrong_team)
+        return ""
+
+    def _sides(self, snap: Snapshot, draft: bool = False) -> dict[str, str]:
+        """Every name a hero in this game goes by (its display name and nicknames) -> "ally" or "enemy": the
+        confirmed lineup (the game data's own list first), or during hero selection the picks read so far. A
+        name on both sides (a misread) is left out."""
+        team = (snap.team or "").lower()
+        if team not in SIDES:
+            return {}
+        if draft:
+            picks = self.store.memory.get("draft") or {}
+            groups = {"ally": list(picks.get(team) or []), "enemy": list(picks.get(other(team)) or [])}
+        else:
+            tracker = self.store.memory.get("lineup_votes")
+            if tracker is None:
+                return {}
+            groups = {"ally": [self._display(h) for h in tracker.confirmed(team)],
+                      "enemy": [self._display(h) for h in tracker.confirmed(other(team))]}
+        from ..knowledge.constants import HERO_ALIASES
+
+        out: dict[str, str] = {}
+        both: set[str] = set()
+        for side, names in groups.items():
+            for name in names:
+                npc = self.kb.find_hero(name) if self.kb is not None and self.kb.heroes else None
+                for n in [name] + [a.upper() if len(a) <= 3 else a.title() for a, k in HERO_ALIASES.items()
+                                   if npc and k == npc]:
+                    if out.get(n, side) != side:
+                        both.add(n)
+                    out[n] = side
+        return {n: s for n, s in out.items() if n not in both}
+
     def _wrong_fact(self, text: str, snap: Snapshot | None) -> str:
         """Why a line says something the game data says is false, or isn't for the player's ears ('' if fine). Every
         line the coach says goes through these: a live tip, a prepared call as it fires, and an answer, asked for or
@@ -1473,11 +1591,17 @@ class Coach:
             claimed = self._false_ownership(text, snap)
             if claimed:
                 return f"says the player has what they don't: {self._names(claimed)}"
+        if snap is not None:
+            if not snap.custom_game and (wrong := game_clock.wrong_spawn(text) or mistimed_save(text)):
+                return wrong
             tp = self._has_tp_already(text, snap)
             if tp:
                 return tp
             if self._false_skill_claim(text, snap):
                 return "says there's a skill point to spend, but there isn't"
+        wrong_map = self._map_wrong(text, snap)
+        if wrong_map:
+            return wrong_map
         parts = wrong_parts(self.kb, text)
         if parts:
             return "names a part that isn't in the item: " + ", ".join(
@@ -1849,7 +1973,8 @@ class Coach:
         except Exception as exc:  # a damaged file: coach without it
             print(f"[doty] couldn't read your games: {exc!r}")
             return ""
-        sig = (self._trigger_match, mode, role, tuple(enemies), snap.hero_id, len(played), id(played))
+        settled = focuslib.settled(mem.get("role"))
+        sig = (self._trigger_match, mode, role, settled, tuple(enemies), snap.hero_id, len(played), id(played))
         if self._games_cache is not None and self._games_cache[0] == sig:
             return self._games_cache[1]
         names = {int(v.get("id") or 0): k for k, v in (self.kb.heroes.items() if self.kb is not None else [])}
@@ -1859,6 +1984,12 @@ class Coach:
             return self.kb.hero_name(npc) if npc and self.kb is not None else f"hero {hero_id}"
 
         text = gameslib.profile_text(played, mode, snap.hero_id, role, enemies, name)
+        if settled and role and not snap.is_demo:
+            from ..knowledge import progress
+
+            observed = progress.coach_text(progress.scoreboard(played, mode, role))
+            if observed:
+                text = (text + "\n" + observed).strip()
         self._games_cache = (sig, text)
         return text
 
@@ -1893,7 +2024,9 @@ class Coach:
         now = self.store.current
         if age > WATCH_STALE_S:
             return f"{age:.0f} s late"
-        if now is not None and snap.alive and not now.alive:
+        if now is None or now.hero_name != snap.hero_name or (snap.in_game and not now.in_game):
+            return "no longer playing this hero"
+        if snap.alive and not now.alive:
             return "you died meanwhile"  # (a look started while dead is about respawning: that's its point)
         if self.store.in_fight():
             return "a fight started"
@@ -2055,11 +2188,20 @@ def _tag_lines(text: str) -> str:
 
 def _strip_tags(text: str) -> str:
     """Hide the lines meant for Doty (BUILD, LINEUP, DRAW, DRAFT), including one still arriving mid-stream."""
-    text = TAG_LINE.sub("", _tag_lines(text))
+    return _stream_view(text)[0]
+
+
+def _stream_view(text: str) -> tuple[str, bool]:
+    """The answer visible so far, and whether its last sentence is ready for speech. A space after
+    punctuation or a confirmed metadata tag settles the boundary even if no further prose follows."""
+    raw = _tag_lines(text)
+    last_is_tag = TAG_LINE.fullmatch(raw.rstrip().rpartition("\n")[2]) is not None
+    text = TAG_LINE.sub("", raw)
     head, _, tail = text.rpartition("\n")
     if head and tail.strip() and any(tag.startswith(tail.strip().upper()) for tag in TAGS):
-        text = head
-    return text.rstrip()
+        text = head + "\n"
+    boundary = text[-1:].isspace() and text.rstrip().endswith((".", "!", "?"))
+    return text.rstrip(), last_is_tag or boundary
 
 
 WATCH_TAG = re.compile(r"^\s*(SAY|QUIET)\s*:\s*", re.IGNORECASE)
@@ -2073,6 +2215,20 @@ SELF_CORRECTION = re.compile(r"(?:\n|(?<=[.!?])\s)\s*(?:Wait(?=\s*[,:.;—–-]|
 # comes before it is the abandoned half, and what comes after is the tip.
 MID_CORRECTION = re.compile(r"(?:\.{2,}|\u2026|\s[\u2014\u2013-]|,)\s*(?:no|wait|scratch\s+that|i\s+mean|actually|"
                             r"correction)\s*[,:;\u2014\u2013-]\s*", re.IGNORECASE)
+
+
+def _voice_room(kind: str, voice: list, sentence: str) -> bool:
+    """Whether this sentence of an answer is said (SPOKEN_WORDS): the first always is, and the ones after it while
+    the words said stay within the budget; once one isn't, none after it are (the voice never skips ahead). A typed
+    question is said in full. `voice`: [still saying, words said], updated."""
+    if not sentence.strip():
+        return False
+    words = len(sentence.split())
+    if not voice[0] or (kind != "question" and voice[1] and voice[1] + words > SPOKEN_WORDS):
+        voice[0] = False
+        return False
+    voice[1] += words
+    return True
 
 
 def _is_waiting(text: str) -> bool:
@@ -2207,6 +2363,20 @@ def wrong_skill(kb: "Knowledge | None", text: str, snap: Snapshot | None) -> str
             return name
     return ""
 
+
+
+_DISABLED_ITEM = re.compile(
+    r"(?:^|[.!?;]\s+)(?:press|use|pop|activate) (?:your )?"
+    r"(?P<item>bkb|black king bar|(?:heaven['’]s )?halberd|manta(?: style)?|force staff|"
+    r"glimmer(?: cape)?|eul['’]s|lotus orb|(?:magic )?wand|ghost scepter) "
+    r"(?:(?:when|as|once) (?:the )?(?:stun|hex) (?:lands|hits)(?! (?:on|your|an?|the|them)\b)"
+    r"|while (?:you['’]re |you are )?(?:stunned|hexed|muted))\b", re.I)
+
+
+def mistimed_save(text: str) -> str | None:
+    """Catch explicit orders to activate a save during hard control. Pre-casts and ally saves are valid."""
+    match = _DISABLED_ITEM.search(text)
+    return f"cannot activate {match['item']} while disabled" if match else None
 
 
 def asks_player(text: str) -> bool:

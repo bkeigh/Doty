@@ -27,7 +27,7 @@ from .config import LOG_DIR, Config, is_user_config, save_config
 from .gsi.server import GsiServer
 from .hotkeys import Hotkeys
 from .knowledge import mode as game_mode
-from .knowledge import build, roles, timings
+from .knowledge import build, focus, objectives, roles
 from .knowledge.constants import Knowledge
 from .listen import VoiceInput
 from .rules import RuleEngine, spoken_lines, urgent_lines
@@ -184,6 +184,7 @@ class Doty:
         self._log.write(json.dumps({
             "t": time.time(), "clock": snap.clock if snap else None, "source": adv.source,
             "category": adv.category, "priority": int(adv.priority), "text": adv.text,
+            **({"asked": True} if adv.asked else {}),
             "latency_ms": None if adv.latency_ms is None else round(adv.latency_ms, 2),
             # Which rule said it, whether it was meant to be heard, and which match of this session it belongs
             # to (a count, not the game's id): what the bench needs to score the line.
@@ -240,7 +241,8 @@ class Doty:
             asyncio.get_running_loop().create_task(self.kb.ensure_hero(snap.hero_id))
         self._stale_marks(snap)
         self._follow_me(snap)
-        second = (snap.has_hero and snap.in_game, snap.clock)
+        second = (self.store.generation, snap.has_hero and snap.in_game, snap.clock, snap.paused, self.store.in_fight(),
+                  self.store.memory.get("aegis_clock"), self.store.memory.get("roshan_killed_clock"), self.kb.mode)
         if second != self._second:  # once per game second: the overlay's strip, lines to voice ahead
             self._second = second
             self._each_second(snap)
@@ -300,7 +302,6 @@ class Doty:
     # the overlay's live strip, and keeping drawings honest -----------------------------------------
     MARKS_MOVED = 700  # world units your hero walks before a drawing on the game world points at the wrong spot
     MARKS_SHOWN_S = 8.0  # by then they've faded by themselves
-    STRIP_AHEAD_S = 300  # the strip shows spawns up to this far away
     VOICE_AHEAD_EVERY_S = 10
 
     def _note_marks(self, adv: Advice) -> None:
@@ -336,6 +337,9 @@ class Doty:
 
     def _each_second(self, snap) -> None:
         if self.overlay is not None:
+            fighting = getattr(self.overlay, "set_fighting", None)
+            if fighting is not None:
+                fighting(snap.alive and self.store.in_fight())
             self.overlay.set_hud(self._hud(snap))
         if snap.has_hero and snap.in_game and snap.clock % self.VOICE_AHEAD_EVERY_S == 0:
             self._voice_ahead(snap)
@@ -345,13 +349,14 @@ class Doty:
         building with the gold still to pay (None outside a match, or with the strip turned off)."""
         if not (snap.has_hero and snap.in_game) or snap.custom_game or not self.cfg.overlay.strip:
             return None
-        groups: dict[int, list[str]] = {}
-        for in_s, label in self._timers(snap, strip=True):
-            if in_s <= self.STRIP_AHEAD_S:
-                groups.setdefault(in_s, []).append(label)
-        timers = [(in_s, labels) for in_s, labels in sorted(groups.items())][:2]
+        fighting = self.store.in_fight()
+        mem = self.store.memory
+        events = objectives.timeline(snap, mem, self.cfg.rules, strip=True) if self.cfg.suggest.timers else []
+        groups = objectives.select(events, snap.clock, fighting)
+        timers = [(group[0].at - snap.clock, [e.label for e in group]) for group in groups]
+        cues = [objectives.cue(group, snap, mem.get("role")) for group in groups]
         item = None
-        plan = self._shopping(snap, 1) if self.cfg.suggest.items else None  # (item advice off: no item on the strip)
+        plan = self._shopping(snap, 1) if self.cfg.suggest.items and not fighting else None
         if plan and plan[0]["cost"] > 0 and plan[0]["left"] > 0:
             now = plan[0]
             short = now["short"]
@@ -360,7 +365,7 @@ class Doty:
             item = {"name": now["name"], "left": short, "eta": eta, "done": max(0.0, 1.0 - short / now["cost"])}
         if not timers and item is None:
             return None
-        return {"timers": timers, "item": item}
+        return {"timers": timers, "item": item, "clock": snap.clock, "cues": cues, "paused": snap.paused}
 
     def _shopping(self, snap, n: int = 3) -> list[dict] | None:
         """What to buy, in order (Knowledge.shopping): the one answer the strip, the app's Buy Next panel, the
@@ -412,9 +417,14 @@ class Doty:
             last_count, last_t = self.server.received, now
             if self.overlay is not None:
                 self.overlay.set_status(*self._overlay_status(now))
-                self.overlay.set_laning(self._laning())
-                if not self._match_running():  # the match ended or Dota closed: its strip goes with it
+                snap = self.store.current
+                if not self._match_running() or (snap and not snap.paused and now - snap.received_t > 3):
+                    # Clear frozen timers on a stalled feed without treating a short gap as a new match.
                     self.overlay.set_hud(None)
+                    self.overlay.set_laning(None)
+                    self._second = None
+                else:
+                    self.overlay.set_laning(self._laning())
 
     EARLY_PACE = LaningTips.EARLY_PACE  # OpenDota's benchmark is a whole-match average; laning runs at ~3/4 of it
 
@@ -422,18 +432,28 @@ class Doty:
         """The laning gauge, minutes 1 to 10: last hits a minute against a target for this hero."""
         snap = self.store.current
         mode = game_mode.of(self.store.memory)  # (a Turbo lane is over in half the time)
-        if snap is None or not snap.has_hero or not 60 <= snap.clock < mode.at(600) or not self._match_running():
+        if (snap is None or not snap.has_hero or snap.custom_game or not self.cfg.suggest.farm
+                or not 60 <= snap.clock < mode.at(600) or not self._match_running() or self.store.in_fight()):
             return None
         role = self.store.memory.get("role")
         if role is not None and role.support:
             return None  # (a support isn't measured by last hits)
-        median = self.kb.benchmark_median(snap.hero_id, "last_hits_per_min")
-        if not median:
+        lh = focus.counter(snap, "last_hits")
+        if lh is None:
             return None
-        lh, dn = int(snap.player("last_hits", 0) or 0), int(snap.player("denies", 0) or 0)
+        plan = self.store.memory.get("focus_plan") or {}
+        goal = plan.get("target") if plan.get("key") == "lh10" and focus.applies(plan, mode.key, role) else None
+        if goal and goal > 0:
+            target = goal / 10.0
+        else:
+            median = self.kb.benchmark_median(snap.hero_id, "last_hits_per_min")
+            if not median:
+                return None
+            target = median * self.EARLY_PACE
+        dn = focus.counter(snap, "denies")
         pace = lh / (snap.clock / 60.0)
-        target = median * self.EARLY_PACE
-        return {"lh": lh, "dn": dn, "pace": pace, "target": target, "ratio": pace / target if target else 1.0}
+        return {"lh": lh, "dn": dn if dn is not None else "–", "pace": pace, "target": target,
+                "goal": goal, "ratio": pace / target if target else 1.0}
 
     def _overlay_status(self, now: float) -> tuple[str, str]:
         """(text, state) for the overlay's status badge: shown on hover, colored by state."""
@@ -557,41 +577,11 @@ class Doty:
             return []
         return lineup.get("dire" if team == "radiant" else "radiant", [])
 
-    def _timers(self, snap, strip: bool = False) -> list[tuple[int, str]]:
-        """(seconds away, what) for what's coming up, soonest first. For the overlay's strip: no day and
-        night (it's on Dota's own clock), and the next stack time for a support."""
-        clock = snap.clock
-        timers: list[tuple[int, str]] = []
-        role = self.store.memory.get("role")
-        mode = game_mode.of(self.store.memory)
-        stacks = strip and (self.cfg.rules.announce_stacks
-                            or (role is not None and role.support and clock < mode.at(1200)))
-        for sp in timings.spawns(mode.turbo):
-            if sp.key == "stack":
-                if not stacks:
-                    continue
-            elif sp.key == "lotus" or (sp.toggle and not getattr(self.cfg.rules, sp.toggle, True)):
-                continue
-            upcoming = sp.times_after(clock, 1200)
-            if upcoming:
-                timers.append((upcoming[0] - clock, sp.label))
-        if clock >= 0 and not strip:
-            half = timings.DAY_NIGHT_CYCLE_S // 2
-            timers.append(((clock // half + 1) * half - clock, "Night falls" if timings.is_day(clock) else "Day breaks"))
-        rosh = self.store.memory.get("roshan_killed_clock")
-        if rosh is not None:
-            lo, hi = timings.roshan_window(rosh, mode.turbo)
-            if clock < lo:
-                timers.append((lo - clock, "Roshan can respawn"))
-            elif clock < hi:
-                timers.append((hi - clock, "Roshan is surely up"))
-        timers.sort()
-        return timers
-
     def _game_view(self, snap) -> dict:
         """What Doty sees of your game right now, for the app's live panel."""
         clock = snap.clock
-        timers = self._timers(snap)
+        timers = (objectives.timeline(snap, self.store.memory, self.cfg.rules)
+                  if self.cfg.suggest.timers and not snap.custom_game else [])
         mode = game_mode.of(self.store.memory)
         plan = self._shopping(snap)
         short = lambda item: (item or "").removeprefix("item_")  # noqa: E731  (the app's item keys have no prefix)
@@ -625,7 +615,7 @@ class Doty:
             "has_tp": snap.teleport is not None,
             "daytime": snap.daytime,
             "clock": clock,
-            "timers": [{"in_s": s, "label": label} for s, label in timers[:5]],
+            "timers": [{"in_s": e.at - clock, "label": e.label, "at": e.at} for e in timers[:5]],
             "enemies": self._enemies(snap),
         }
 

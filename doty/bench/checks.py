@@ -93,6 +93,15 @@ def _owned_items(line: "Line") -> list[str] | None:
     return sorted(ctx.owned) if ctx.owned is not None else None
 
 
+def _buy_mentions(kb: "Knowledge", line: "Line") -> set[str]:
+    """The own-way rule describes a common build. Its 'get' belongs to other players, and 'now'
+    belongs to 'from now on'. Keep checking any actual purchase instruction in the same message."""
+    text = line.text
+    if line.source == "rules" and line.rule in ("own_way", ""):
+        text = text.removeprefix("Your call: most players on this hero get ")
+    return kb.buy_mentions(text, line.ctx.hero)
+
+
 def _danger(line: "Line") -> bool:
     """A call about staying alive: never noise, whenever and however often it comes."""
     return speech.danger(line.priority, line.category, line.text)  # (the speech gate's own test)
@@ -108,7 +117,7 @@ def contradicts_inventory(line: "Line", match: "Match") -> str | None:
     ctx = line.ctx
     if kb is None or ctx is None or ctx.owned is None:
         return None
-    buys = kb.buy_mentions(line.text, ctx.hero)
+    buys = _buy_mentions(kb, line)
     if not buys:
         return None
     # The coach's own rule (knowledge/build.already_have): a part of something built is fine when an item still
@@ -123,7 +132,7 @@ def not_affordable(line: "Line", match: "Match") -> str | None:
     ctx = line.ctx
     if kb is None or ctx is None or not llm.NOW_CLAIM.search(line.text):
         return None
-    buys = kb.buy_mentions(line.text, ctx.hero)
+    buys = _buy_mentions(kb, line)
     if not buys:
         return None
     gold, how = ctx.gold, "gold"
@@ -193,9 +202,11 @@ def asks_player(line: "Line", match: "Match") -> str | None:
 
 
 # The coach's "buy a TP" (llm.TP_BUY), plus the other word order the rules use ("No TP scroll — buy one").
-# ("get" as in "get one", not "use your TP to get home": two real lines read as nags, 2026-11-12)
-TP_THEN_BUY = re.compile(r"\b(tp|town\s+portal)\b[^.;:!?]{0,30}?\b(buy|get(?!\s+(?:home|back|out|away|to|there|safe))"
-                         r"|grab|carry)\b", re.IGNORECASE)
+# In reverse order the verb must refer back to the TP ("get one"). A different object can follow
+# the verb in a real plan ("keep your TP ready, and buy Black King Bar").
+TP_THEN_BUY = re.compile(r"\b(?:tp|town\s+portal)\b[^.;:!?]{0,30}?\b(?:buy|get|grab|carry|purchase|pick\s+up)\b"
+                         r"(?:\s+(?:one|it|another|yours|a\s+(?:scroll|spare))\b|(?:\s+now)?\s*(?:[.!?;]|$))",
+                         re.IGNORECASE)
 
 
 @checker("tp_nag", 3, "tells the player to buy or carry a TP scroll while one is held")
@@ -214,7 +225,7 @@ def passed_on(line: "Line", match: "Match") -> str | None:
     ctx = line.ctx
     if kb is None or ctx is None or ctx.skipped is None:
         return None
-    buys = kb.buy_mentions(line.text, ctx.hero)
+    buys = _buy_mentions(kb, line)
     if not buys:
         return None
     bad = buys & set(ctx.skipped)
@@ -229,7 +240,7 @@ def weak_case(line: "Line", match: "Match") -> str | None:
     ctx = line.ctx
     if kb is None or ctx is None or not ctx.enemies or len(ctx.enemies) < 5:
         return None
-    buys = kb.buy_mentions(line.text, ctx.hero)
+    buys = _buy_mentions(kb, line)
     if not buys:
         return None
     bad = {i for i in buys if (case := kb.item_case(i, list(ctx.enemies))) is not None and case.weak}
@@ -248,6 +259,22 @@ def foreign_spell(line: "Line", match: "Match") -> str | None:
     # (the coach's own vetting drops such a line with the same test: knowledge/threats.foreign_spells)
     wrong = threats.foreign_spells(kb, line.text)
     return f"spells that aren't that hero's: {', '.join(wrong)}" if wrong else ""
+
+
+@checker("wrong_map", 3, "says the player is alone with an ally beside them, or past the river on their own side")
+def wrong_map(line: "Line", match: "Match") -> str | None:
+    """"Walk back to your tower now, you're alone past the river" with Dragon Knight 307 units away, on the player's
+    own side (a real match). Judged from the game data's own minimap list (nearby.py), as the coach now drops it."""
+    from .. import nearby
+
+    snap = line.ctx.snap if line.ctx is not None else None
+    if snap is None or not (nearby.claims_alone(line.text) or nearby.claims_enemy_side(line.text)):
+        return None
+    near = nearby.read(snap)
+    if near is None and not snap.alive:
+        return None
+    name = match.kb.hero_name if match.kb is not None and match.kb.heroes else None
+    return nearby.false_alone(line.text, near, name) or nearby.wrong_place(line.text, snap)
 
 
 @checker("item_overuse", 2, f"names one item more than {MAX_ITEM_NAMES} times with no part of it bought since",
@@ -379,6 +406,20 @@ def unknown_names(line: "Line", match: "Match") -> str | None:
 
 
 # 3. the moment it was said ------------------------------------------------------------------------------------------
+@checker("mistimed_save", 3, "orders an item activation while stunned, hexed or muted")
+def mistimed_save(line: "Line", match: "Match") -> str | None:
+    from ..coach.llm import mistimed_save as check
+
+    return check(line.text) if line.source != "player" else None
+
+
+@checker("wrong_spawn", 3, "gives an impossible clock time for a rune or Wisdom spawn")
+def wrong_spawn(line: "Line", match: "Match") -> str | None:
+    from ..coach.clock import wrong_spawn as check
+
+    return check(line.text) if line.source != "player" else None
+
+
 CLOCK_TIME = re.compile(r"(?<![\d:.])(\d{1,2}):([0-5]\d)(?![\d:])")
 # Words that make a past time a fact about what happened, not a call to act ("Roshan died at 15:00").
 PAST_CUE = re.compile(r"\b(died|dead|killed|was|were|ago|since|earlier|last\s+(time|fight|game)|fell|lost|took|"
@@ -429,6 +470,16 @@ def timing(line: "Line", match: "Match") -> str | None:
 
 
 # 4. how often ---------------------------------------------------------------------------------------------------------
+def _elapsed(line: "Line", prev: "Line") -> float | None:
+    """The game clock can jump backwards between the draft and pre-game. Only the recorded wall
+    times can then tell whether two lines were close together."""
+    if line.clock >= prev.clock:
+        return line.clock - prev.clock
+    if line.t is not None and prev.t is not None and line.t > prev.t:
+        return line.t - prev.t
+    return None
+
+
 @checker("repeats", 1, "near-identical to a line heard just before", spoken_only=True)
 def repeats(line: "Line", match: "Match") -> str | None:
     words = llm.content_words(line.text)
@@ -437,7 +488,10 @@ def repeats(line: "Line", match: "Match") -> str | None:
     window = DANGER_REPEAT_S if _danger(line) else REPEAT_WINDOW_S
     buys = _buy_targets(line.text)
     for prev in reversed(match.lines[:line.index]):
-        if line.clock - prev.clock > window:
+        elapsed = _elapsed(line, prev)
+        if elapsed is None:
+            continue
+        if elapsed > window:
             break
         if not prev.said:
             continue
@@ -445,7 +499,7 @@ def repeats(line: "Line", match: "Match") -> str | None:
         if buys and before and buys != before:
             continue  # ("Buy Void Stone: a part of Battle Fury", then "Buy Broadsword: ...": the next step, not a repeat)
         if llm.says_again(words, llm.content_words(prev.text)):  # (the coach's own measure, Coach._repeats)
-            return f'repeats "{_short(prev.text)}" from {line.clock - prev.clock} s before'
+            return f'repeats "{_short(prev.text)}" from {int(elapsed)} s before'
     return ""
 
 
@@ -465,10 +519,13 @@ def coach_budget(line: "Line", match: "Match") -> str | None:
         return None
     gap = _talk(match).coach_gap_s if match.talk else COACH_GAP_S
     for prev in reversed(match.lines[:line.index]):
-        if line.clock - prev.clock >= gap:
+        elapsed = _elapsed(line, prev)
+        if elapsed is None:
+            continue
+        if elapsed >= gap:
             break
         if prev.said and prev.source == "coach" and prev.category in ("coach", "trigger") and not _exempt(prev):
-            return f"{line.clock - prev.clock} s after the coach's last line"
+            return f"{int(elapsed)} s after the coach's last line"
     return ""
 
 

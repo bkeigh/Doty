@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import Iterable
 
+from .. import nearby
 from ..advice import Advice, Priority
 from ..knowledge import mode as game_mode
 from ..state import Snapshot
@@ -213,6 +214,7 @@ class GankRisk(Rule):
     id = "gank_risk"
     cooldown_s = 75.0
     DEEP = 1500  # world units past the river diagonal (x + y), so standing on the river doesn't count
+    GROUP = 2  # allies with you (nearby.WITH_YOU) that make it a group push rather than a lone walk
 
     def evaluate(self, ctx: RuleContext) -> Iterable[Advice]:
         s = ctx.snap
@@ -227,9 +229,13 @@ class GankRisk(Rule):
             return  # once per trip across the river
         screen = ctx.mem.get("screen") or {}
         if screen.get("match") == s.match_id and time.monotonic() - screen.get("t", -1e9) <= 3.0:
-            enemy = "dire" if s.team.lower() == "radiant" else "radiant"
-            if len((screen.get("dead") or {}).get(enemy, [])) >= 2:
-                return  # two or more of them are dead (read off the top bar): crossing now is the right call
+            from .matchup import push_window
+
+            if push_window(s, screen.get("dead") or {}):
+                return
+        near = nearby.read(s)
+        if near is not None and len(near.allies_within(nearby.WITH_YOU)) >= self.GROUP:
+            return  # pushing with two allies is a group play, not a lone hero to pick off (asked again next update)
         tp = s.teleport
         no_escape = (tp is None or float(tp.cooldown or 0) > 0) and not (s.all_item_names() & TRAVEL_BOOTS)
         low = s.hp_pct < 0.5

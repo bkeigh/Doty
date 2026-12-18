@@ -65,6 +65,18 @@ def test_already_true_when_armed_waits_for_the_next_time():
     assert book.check(_snap(store, t, gold=4100, items=("item_black_king_bar",)), store) == []  # already bought
 
 
+def test_prepared_push_needs_a_real_lead_and_a_player_who_can_take_it():
+    store, book = GameStateStore(), tl.TriggerBook()
+    book.arm(tl.parse("TRIGGER: push_window => Take mid with the wave.", clock=600))
+    snap = _snap(store, 100)
+    assert not book.check(snap, store, extra={"enemies_dead": 2})
+    assert not book.check(snap, store, extra={"enemies_dead": 2, "allies_dead": 3})
+    lead = {"enemies_dead": 2, "allies_dead": 0}
+    assert not book.check(_snap(store, 101, hp=300), store, extra=lead)
+    assert not book.check(_snap(store, 102, hp=800), store, extra=lead)
+    assert book.check(_snap(store, 112, hp=800), store, extra=lead)[0].text == "Take mid with the wave."
+
+
 def test_calls_expire_and_unknown_facts_wait():
     store, book = GameStateStore(), tl.TriggerBook()
     book.arm(tl.parse("TRIGGER: enemies_dead >= 3 => Three of them are dead: take the tower.", clock=600))

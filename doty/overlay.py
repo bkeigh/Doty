@@ -43,7 +43,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QLinea
                            QPainterPathStroker, QPen, QPolygonF, QRegion, QStaticText)
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLabel, QVBoxLayout, QWidget
 
-from . import hud
+from . import hud, i18n
 from .advice import Advice, Priority, tone
 from .config import OverlayConfig
 from .ui import theme
@@ -108,6 +108,7 @@ class OverlayBridge(QObject):
     status = Signal(str, str)  # state, text
     laning = Signal(object)  # LaningInfo or None
     hud = Signal(object)  # the live strip's {timers, item}, or None
+    fighting = Signal(bool)
     drop_marks = Signal(str)  # a space ("screen"): its drawings have gone stale
     me = Signal(object)  # your hero's world position (x, y), or None: drawings on "me" follow it
     toggle = Signal()
@@ -225,6 +226,11 @@ def _rgba(color: str, alpha: int) -> QColor:
 # --------------------------------------------------------------------------- cards
 
 
+def _quiet_in_fight(adv: Advice) -> bool:
+    return (adv.source == "rules" and not adv.asked and adv.priority >= Priority.NORMAL
+            and adv.category in ("items", "economy", "timer"))
+
+
 class Card(QWidget):
     """One piece of advice: a slanted tag over the text, on a dark panel with a cut corner and a colored
     edge. Urgent cards get a red plate; coach cards lead with the action, big, and the reason below."""
@@ -236,6 +242,7 @@ class Card(QWidget):
         self.color, self.tag_text = card_style(adv)
         self.scale, self.coach = scale, adv.source == "coach"
         self.urgent = adv.priority == Priority.CRITICAL and adv.source == "rules"
+        self.quiet_in_fight = _quiet_in_fight(adv)
         s = scale
         self._tag_h = round(19 * s)
         lay = QVBoxLayout(self)
@@ -249,7 +256,7 @@ class Card(QWidget):
         self.body.setStyleSheet("background: transparent;")
         lay.addWidget(self.body)
         self.latency = ""
-        self._set_text(adv.text)
+        self._set_text(adv.timer_label or adv.text)
         self.show_latency = show_latency
         self.set_latency(adv)
         self.effect = QGraphicsOpacityEffect(self)
@@ -277,7 +284,7 @@ class Card(QWidget):
         self.body.setText(body)
 
     def update_from(self, adv: Advice) -> None:
-        self._set_text(adv.text)
+        self._set_text(adv.timer_label or adv.text)
         self.set_latency(adv)
 
     def set_latency(self, adv: Advice) -> None:
@@ -359,7 +366,8 @@ class LaningGauge(QWidget):
                    f"LAST HITS {info['lh']} · {info['pace']:.1f}/MIN · DENIES {info['dn']}")
         p.setPen(QColor(color))
         p.drawText(QRectF(left.right(), 0, r.width() - left.right() - 12 * s, r.height() - 6 * s),
-                   Qt.AlignRight | Qt.AlignVCenter, f"TARGET {info['target']:.1f}")
+                   Qt.AlignRight | Qt.AlignVCenter,
+                   f"{info['goal']:.0f} @ 10:00" if info.get("goal") else f"TARGET {info['target']:.1f}")
         track = QRectF(12 * s, r.height() - 7 * s, r.width() - 24 * s, 3 * s)
         p.fillRect(track, QColor(255, 255, 255, 30))
         p.fillRect(QRectF(track.left(), track.top(), track.width() * min(1.0, info["ratio"]), track.height()),
@@ -384,12 +392,12 @@ def _static(text: str) -> QStaticText:
 
 
 class HudStrip(QWidget):
-    """What's next, always in view at the top of the card column. One row for the next spawns with a
-    countdown (amber in the last twenty seconds), one for the item you're building: its name, the gold
-    still to pay (the parts you hold and the gold in your pocket count) and when you'll have it at your
-    gold per minute, over a bar of how far along it is."""
+    """The imminent play, one quieter follow-up, and progress toward the next purchase.
 
-    ROW = 28  # px at 1080p
+    The arc uses match seconds. No animation loop or drifting wall clock while Dota is paused.
+    """
+
+    LEAD, NEXT, ITEM = 54, 32, 36  # logical px at 1080p
     SOON_S = 20
 
     def __init__(self, scale: float) -> None:
@@ -404,6 +412,8 @@ class HudStrip(QWidget):
         return int(bool(info.get("timers"))) + int(bool(info.get("item")))
 
     def set_info(self, info: dict | None) -> None:
+        if self.info == info:
+            return
         self.info = info
         self._resize()
         self.setVisible(self.rows() > 0)
@@ -414,13 +424,21 @@ class HudStrip(QWidget):
         self._resize()
 
     def _resize(self) -> None:
-        if self.rows():
-            self.setFixedHeight(round((self.ROW * self.rows() + 8) * self.scale))
+        info = self.info or {}
+        n = len(info.get("timers") or [])
+        height = (self.LEAD if n else 0) + (self._next_height() if n > 1 else 0) + (self.ITEM if info.get("item") else 0)
+        self.setFixedHeight(round(height * self.scale))
+
+    def _next_height(self) -> int:
+        # A stack at :53 often comes first. Keep the rune or shrine setup visible while there's time to act.
+        info = self.info or {}
+        cues = info.get("cues") or []
+        if not info.get("paused") and len(cues) > 1 and cues[1] and info["timers"][1][0] <= 30:
+            return self.NEXT + 12
+        return self.NEXT
 
     def item_text(self) -> str:
         """The item row's right-hand side: "1,143 to go · ~13:20", or that it's affordable."""
-        from . import i18n
-
         item = (self.info or {}).get("item") or {}
         left = int(item.get("left") or 0)
         if left <= 0:
@@ -428,62 +446,130 @@ class HudStrip(QWidget):
         text = i18n.tr("{gold} to go", gold=f"{left:,}")
         return text + (f" · ~{_clock(item['eta'])}" if item.get("eta") is not None else "")
 
+    def _indicator(self, p: QPainter, cy: float, seconds: int, color: str, primary: bool) -> None:
+        """Minute ring with a faceted rune. Keeps its footprint when crossing into the final seconds."""
+        p.save()
+        p.translate(27 * self.scale, cy)
+        z = self.scale * (1 if primary else 0.62)
+        p.scale(z, z)
+        ring = QRectF(-15, -15, 30, 30)
+        p.setPen(QPen(_rgba(color, 52), 2.3))
+        p.drawEllipse(ring)
+        if seconds <= 60:
+            p.setPen(QPen(QColor(color), 2.3, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(ring, 90 * 16, -round(360 * 16 * (seconds / 60 if seconds > 0 else 1)))
+        top, left, bottom, right = QPointF(0, -10), QPointF(-7, 0), QPointF(0, 10), QPointF(7, 0)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(color))
+        p.drawPolygon(QPolygonF([top, right, bottom, left]))
+        p.setBrush(_rgba(theme.INK, 100))
+        p.drawPolygon(QPolygonF([top, right, bottom]))
+        p.setBrush(QColor(255, 255, 255, 90))
+        p.drawPolygon(QPolygonF([top, left, QPointF(0, 2)]))
+        p.restore()
+
     def paintEvent(self, _event) -> None:  # noqa: N802
         info = self.info or {}
         if not self.rows():
             return
-        from . import i18n
-
-        s = self.scale
+        s, w = self.scale, self.width()
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        p.fillPath(cut_path(r, 8 * s), QColor(9, 12, 16, 225))
-        pad, row_h = 12 * s, self.ROW * s
-        name_font = display_font(round(14 * s), QFont.Bold, 1.0 * s)
-        num_font = display_font(round(15 * s), QFont.Bold, 0.6 * s)
-        name_fm, num_fm = QFontMetricsF(name_font), QFontMetricsF(num_font)
+        path = cut_path(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10 * s)
+        p.fillPath(path, QColor(8, 13, 20, 236))
+        p.setClipPath(path)
 
-        def text_at(font: QFont, fm: QFontMetricsF, text: str, x: float, top: float, height: float) -> None:
+        def write(text: str, px: int, color: str, x: float, cy: float, width: float, *,
+                  right: bool = False, bold: bool = True, minimum: int = 0) -> None:
+            font = display_font(round(px * s), QFont.Bold if bold else QFont.Medium, 0.4 * s)
+            fm = QFontMetricsF(font)
+            floor = max(1, round(minimum * s))
+            while minimum and font.pixelSize() > floor and (length := fm.horizontalAdvance(text)) > max(0, width):
+                font.setPixelSize(max(floor, int(font.pixelSize() * width / length)))
+                fm = QFontMetricsF(font)
+            text = fm.elidedText(text, Qt.ElideRight, max(0.0, width))
+            if right:
+                x += width - fm.horizontalAdvance(text)
             p.setFont(font)
-            p.drawStaticText(QPointF(x, top + (height - fm.height()) / 2), _static(text))
+            p.setPen(QColor(color))
+            p.drawStaticText(QPointF(x, cy - fm.height() / 2), _static(text))
 
-        y = 4 * s
-        timers = list(info.get("timers") or [])[:2]
-        if len(timers) > 1 and not isinstance(timers[0][1], str) and len(timers[0][1]) > 1:
-            timers = timers[:1]  # two spawns at once need the row's whole width for their names
-        if timers:
-            gap = 14 * s if len(timers) > 1 else 0.0
-            width = (r.width() - 2 * pad - gap) / len(timers)
-            time_w = num_fm.horizontalAdvance("00:00")
-            for k, (in_s, labels) in enumerate(timers):
-                x = pad + k * (width + gap)
-                soon = in_s <= self.SOON_S
-                clock = _clock(in_s)
-                p.setPen(QColor(theme.AMBER if soon else theme.TEXT))
-                text_at(num_font, num_fm, clock, x + width - num_fm.horizontalAdvance(clock), y, row_h)
-                p.setPen(QColor(theme.AMBER if soon else theme.TEXT_2))
-                # (spawns landing together share the cell: "BOUNTY RUNES + POWER RUNE")
-                words = " + ".join(str(i18n.tr(lb)) for lb in ([labels] if isinstance(labels, str) else labels))
-                name = name_fm.elidedText(words.upper(), Qt.ElideRight, width - time_w - 8 * s)
-                text_at(name_font, name_fm, name, x, y, row_h)
-            y += row_h
-        item = info.get("item")
-        if item:
-            width = r.width() - 2 * pad
+        def divider(y: float) -> None:
+            p.fillRect(QRectF(12 * s, y, w - 24 * s, 1), QColor(255, 255, 255, 32))
+
+        y = 0.0
+        timers = (info.get("timers") or [])[:2]
+        cues = info.get("cues") or []
+        for k, (left, labels) in enumerate(timers):
+            primary = k == 0
+            height = (self.LEAD if primary else self._next_height()) * s
+            cy = y + height / 2
+            color = theme.GREEN if left <= 0 else theme.AMBER if left <= self.SOON_S else theme.BRAND
+            if primary:
+                wash = QLinearGradient(0, 0, w, 0)
+                wash.setColorAt(0, _rgba(color, 40))
+                wash.setColorAt(0.8, _rgba(color, 0))
+                p.fillRect(QRectF(0, y, w, height), wash)
+                p.fillRect(QRectF(0, y, 3 * s, height), QColor(color))
+            else:
+                divider(y)
+            self._indicator(p, cy, left, color, primary)
+            if isinstance(labels, str):
+                labels = [labels]
+            names = [i18n.tr(lb) for lb in labels]
+            if len(names) > 1:
+                for idx, label in enumerate(labels):
+                    if label.startswith("Tier "):
+                        names[idx] = "T" + label.split()[1] + (" neutrals" if i18n.language() == "en" else "")
+            at = _clock(info["clock"] + left) if "clock" in info else ""
+            cue = i18n.tr(cues[k]) if k < len(cues) else ""
+            if info.get("paused"):
+                cue = i18n.tr("Paused")
+            countdown = i18n.tr("Now").upper() if left <= 0 else _clock(left)
+            x = 52 * s
+            if primary:
+                # Keep the primary play and its side readable even on a crowded tick.
+                names_w = w - x - 96 * s
+                fm = QFontMetricsF(display_font(round(14 * s), QFont.Bold, .4 * s))
+                name, extra = names[0].upper(), []
+                for other in names[1:]:
+                    together = f"{name} + {other.upper()}"
+                    if fm.horizontalAdvance(together) <= names_w:
+                        name = together
+                    else:
+                        extra.append(other)
+                detail = "   ·   ".join(word for word in (at, cue, " + ".join(extra)) if word)
+                write(name, 18, theme.TEXT, x, cy - (9 * s if detail else 0), names_w, minimum=14)
+                write(detail, 15, "#c0cbd6", x, cy + 10 * s, names_w, bold=False, minimum=13)
+                write(countdown, 32, color, w - 96 * s, cy, 81 * s, right=True, minimum=14)
+            else:
+                detail = self._next_height() > self.NEXT
+                write(" + ".join(names).upper(), 15, theme.TEXT_2, x, cy - (8 * s if detail else 0),
+                      w - x - 119 * s, minimum=12)
+                if detail:
+                    write(cue, 14, theme.TEXT, x, cy + 9 * s, w - x - 119 * s, bold=False, minimum=12)
+                write(at, 14, theme.TEXT_2, w - 115 * s, cy, 43 * s, right=True, bold=False)
+                write(countdown, 19, color if left <= self.SOON_S else theme.TEXT,
+                      w - 67 * s, cy, 52 * s, right=True)
+            y += height
+
+        if item := info.get("item"):
+            if y:
+                divider(y)
             ready = int(item.get("left") or 0) <= 0
-            color = QColor(theme.GREEN if ready else theme.GOLD)
+            color = theme.GREEN if ready else theme.GOLD
             status = self.item_text().upper()
-            status_w = num_fm.horizontalAdvance(status)
-            p.setPen(color)
-            text_at(num_font, num_fm, status, pad + width - status_w, y, row_h - 5 * s)
-            p.setPen(QColor(theme.TEXT_2))
-            name = name_fm.elidedText(str(item.get("name") or "").upper(), Qt.ElideRight, width - status_w - 10 * s)
-            text_at(name_font, name_fm, name, pad, y, row_h - 5 * s)
-            track = QRectF(pad, y + row_h - 6 * s, width, 3 * s)
-            p.fillRect(track, QColor(255, 255, 255, 30))
+            status_w = min(w * 0.55, QFontMetricsF(display_font(round(15 * s), QFont.Bold, .4 * s)).horizontalAdvance(status) + s)
+            cy = y + 15 * s
+            write(str(item.get("name") or "").upper(), 15, theme.TEXT, 14 * s, cy, w - status_w - 37 * s)
+            write(status, 15, color, w - status_w - 15 * s, cy, status_w, right=True)
+            track = QRectF(14 * s, y + 28 * s, w - 29 * s, 3 * s)
+            p.fillRect(track, QColor(255, 255, 255, 35))
             done = max(0.0, min(1.0, float(item.get("done") or 0.0)))
-            p.fillRect(QRectF(track.left(), track.top(), track.width() * done, track.height()), color)
+            p.fillRect(QRectF(track.left(), track.top(), track.width() * done, track.height()), QColor(color))
+        p.setClipping(False)
+        p.setPen(QPen(QColor(255, 255, 255, 38), 1))
+        p.drawPath(path)
         p.end()
 
 
@@ -699,6 +785,8 @@ class Overlay(QWidget):
         self.stack.addStretch(1)
         self.bridge.laning.connect(self._on_laning)
         self.bridge.hud.connect(self._on_hud)
+        self._fighting = False
+        self.bridge.fighting.connect(self._on_fighting)
         self.bridge.drop_marks.connect(self.marks.drop)
         self.bridge.me.connect(self.marks.set_me)
         self._covered = False  # another app's window is in front of Dota: nothing of Doty's shows over it
@@ -742,6 +830,9 @@ class Overlay(QWidget):
         None to hide it. Thread-safe."""
         self.bridge.hud.emit(info)
 
+    def set_fighting(self, fighting: bool) -> None:
+        self.bridge.fighting.emit(fighting)
+
     def drop_marks(self, space: str = "screen") -> None:
         """Take down the drawings in one space ("screen": you've walked on, so they point at the wrong
         spot now). Thread-safe."""
@@ -775,6 +866,16 @@ class Overlay(QWidget):
     def _on_hud(self, info) -> None:
         self.strip.set_info(info if self.cfg.strip else None)
         QTimer.singleShot(0, self._update_mask)
+
+    def _on_fighting(self, fighting: bool) -> None:
+        if self._fighting == fighting:
+            return
+        self._fighting = fighting
+        if fighting:
+            self.gauge.set_info(None)
+            for cid, card in list(self.cards.items()):
+                if card.quiet_in_fight:
+                    self._remove(cid)
 
     def _check_covered(self) -> None:
         covered = self._found and dota_covered()
@@ -869,7 +970,7 @@ class Overlay(QWidget):
 
         pos = QCursor.pos()  # (over a card itself, not anywhere in the column's tall window)
         under = any(c.isVisible() and QRect(c.mapToGlobal(QPoint(0, 0)), c.size()).contains(pos)
-                    for c in self.cards.values())
+                    for c in (*self.cards.values(), self.strip, self.gauge))
         target = 0.2 if under else 1.0
         if abs(self.windowOpacity() - target) > 0.01:
             self.setWindowOpacity(target)
@@ -880,18 +981,32 @@ class Overlay(QWidget):
     def _on_advice(self, adv: Advice) -> None:
         if not adv.display or not adv.overlay:
             return
+        if self._fighting and _quiet_in_fight(adv):
+            return
+        if adv.timer_label and self.cfg.strip:
+            return  # the live countdown replaces the static duplicate, including during fights
+        ttl = adv.ttl_s if adv.ttl_s is not None else self.cfg.ttl_s
+        if adv.timer_label:
+            # A held or dropped speech line is fanned out again. Never restart its card's countdown.
+            ttl -= max(0.0, time.perf_counter() - adv.created_t)
+            if ttl <= 0 or adv.id in self.cards:
+                return
         card = self.cards.get(adv.id)
         if card is None:
             card = Card(adv, self.cfg.show_latency, self.scale)
             card.timer.timeout.connect(lambda c=card, i=adv.id: self._fade(i, c))
             self.cards[adv.id] = card
-            self.stack.insertWidget(2, card)  # newest on top, under the live strip and the laning gauge
-            while len(self.cards) > self.cfg.max_cards:
-                self._remove(min(self.cards))
+            # A shopping reminder must never cover or evict a save call, even with a single card enabled.
+            ahead = 0 if card.urgent else sum(c.urgent for c in self.cards.values())
+            self.stack.insertWidget(2 + ahead, card)
+            while len(self.cards) > max(0, self.cfg.max_cards):
+                self._remove(min(self.cards, key=lambda i: (self.cards[i].urgent, i)))
+            if adv.id not in self.cards:
+                return
         else:
             card.update_from(adv)
-        ttl = adv.ttl_s if adv.ttl_s is not None else self.cfg.ttl_s
-        ttl = max(ttl, 3.0 + 0.06 * len(adv.text))  # long lines stay up long enough to read
+        if not adv.timer_label:
+            ttl = max(ttl, 3.0 + 0.06 * len(adv.text))  # long lines stay up long enough to read
         if adv.source == "coach":
             ttl = max(ttl, 12.0)
         card.timer.start(int(ttl * 1000))

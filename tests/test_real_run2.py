@@ -80,7 +80,8 @@ async def test_1_the_death_answer_loses_the_sentence_with_the_wrong_part(coach_a
     final = [a for a in rec.items if a.display and a.final][-1].text
     voiced = [a.text for a in rec.items if not a.display]  # each sentence handed to the voice
     assert "Blades of Attack" not in final and not any("Blades of Attack" in t for t in voiced + _said(rec))
-    assert any(t.startswith("Don't walk into trades") for t in voiced)
+    assert voiced == ["You died holding 2,026 gold, and burst took you from full HP in 3 seconds."]  # (the rest:
+    # the card; llm.SPOKEN_WORDS)
     assert final.startswith("You died holding 2,026 gold") and final.endswith("your wave is pushed out.")
     assert coach._wrong_fact("Buy Broadsword plus Blades of Attack for Battle Fury.", store.current).startswith(
         "names a part that isn't in the item: Blades of Attack for Battle Fury")

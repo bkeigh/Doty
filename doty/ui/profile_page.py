@@ -19,11 +19,12 @@ import urllib.request
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap,
                            QPolygonF, QRadialGradient)
-from PySide6.QtWidgets import (QBoxLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy,
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy,
                                QToolTip, QVBoxLayout, QWidget)
 
 from ..i18n import tr
 from ..config import CACHE_DIR
+from ..knowledge import games as history, progress
 from ..knowledge.profile import Game, Profile, ago, parse_account, rank_name
 from . import theme
 from .art import enabled as art_enabled
@@ -1308,6 +1309,134 @@ def _fetch_avatar(acc: int, url: str) -> tuple[int, QImage | None]:
 # --------------------------------------------------------------------------- the page
 
 
+class ProgressCard(Card):
+    """Private, role-specific practice history, available even without a public account."""
+
+    def __init__(self) -> None:
+        super().__init__(accent=theme.BRAND, spacing=12)
+        self.book = history.Book()
+        self._rows = None
+        self.board = progress.Board("", "")
+        head = QHBoxLayout()
+        head.addWidget(label(tr("Your progress").upper(), "section"))
+        head.addStretch()
+        self.choice = QComboBox()
+        self.choice.currentIndexChanged.connect(self._selected)
+        head.addWidget(self.choice)
+        self.body.addLayout(head)
+        self.sample = label("", "muted", wrap=True)
+        self.body.addWidget(self.sample)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(12)
+        self.body.addLayout(self.grid)
+        self.tiles = []
+        for _ in range(4):
+            tile = QWidget()
+            box = QVBoxLayout(tile)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(3)
+            caption = label("", "muted", wrap=True)
+            value = label()
+            value.setStyleSheet(f'font-family: "{theme.DISPLAY}"; font-size: 23pt; font-weight: 800;')
+            detail = label("", "faint", wrap=True)
+            for part in (caption, value, detail):
+                box.addWidget(part)
+            self.tiles.append((tile, caption, value, detail))
+            self.grid.addWidget(tile, 0, len(self.tiles) - 1, Qt.AlignTop)
+        self.drill = label("", wrap=True)
+        self.drill.setTextFormat(Qt.RichText)
+        self.body.addWidget(self.drill)
+        self._layout = None
+        self.hide()
+
+    def refresh(self, enabled: bool = True) -> None:
+        rows = self.book.games() if enabled else None
+        if rows is self._rows:
+            return
+        self._rows = rows
+        latest = progress.scoreboard(rows or ())
+        self.choice.blockSignals(True)
+        self.choice.clear()
+        if latest.total:
+            pairs = [(m, r) for m in ("normal", "turbo") for r in ("core", "support")]
+            pairs.remove((latest.mode, latest.role))
+            for mode, role in [(latest.mode, latest.role), *pairs]:
+                if (mode, role) != (latest.mode, latest.role) and not progress.scoreboard(rows, mode, role).total:
+                    continue
+                name = tr("Turbo") if mode == "turbo" else tr("Normal")
+                group = tr("Cores") if role == "core" else tr("Supports")
+                self.choice.addItem(f"{name}  ·  {group}", f"{mode}/{role}")
+        self.choice.blockSignals(False)
+        self._show(latest)
+
+    def _selected(self, index: int) -> None:
+        if index >= 0:
+            self._show(progress.scoreboard(self._rows, *self.choice.currentData().split("/")))
+
+    def _show(self, board: progress.Board) -> None:
+        self.board = board
+        self.setVisible(bool(board.total))
+        if not board.total:
+            return
+        sample = f"{tr('Local matches only')}   ·   {tr('Recent games')} {board.recent_n}"
+        if board.prior_n:
+            sample += f"   /   {tr('Previous')} {board.prior_n}"
+        else:
+            sample += f"   ·   {tr('Baseline')}   ·   {tr('Compare after six games in this mode and role.')}"
+        self.sample.setText(sample)
+        titles = {"win_rate": tr("Win rate"), "deaths10": tr("Deaths by 10:00"),
+                  "lh10": tr("Last hits at 10:00"), "follow": tr("Calls followed")}
+        for (tile, caption, value, detail), metric in zip(self.tiles, board.metrics):
+            caption.setText(titles[metric.key])
+            suffix = "%" if metric.key in ("win_rate", "follow") else ""
+            value.setText("—" if metric.recent is None else f"{metric.recent:g}{suffix}")
+            if metric.key == "win_rate":
+                wins = round((metric.recent or 0) * metric.recent_n / 100)
+                lines = [f"{wins} {tr('WON')}  ·  {metric.recent_n - wins} {tr('LOST')}"]
+            else:
+                lines = [tr("{n} calls", n=metric.recent_calls) if metric.key == "follow"
+                         else f"{tr('Games')} {metric.recent_n}"]
+            color = theme.TEXT_2
+            if metric.delta is not None:
+                if metric.delta and metric.key != "follow":
+                    color = theme.GREEN if (metric.delta > 0) == metric.higher_is_better else theme.AMBER
+                prior = (tr("{n} calls", n=metric.prior_calls) if metric.key == "follow"
+                         else f"{tr('Games')} {metric.prior_n}")
+                lines.append(f"{tr('Previous')} {metric.prior:g}{suffix} · {prior}")
+            detail.setText("\n".join(lines))
+            detail.setStyleSheet(f"color: {color}; font-size: 9.5pt;")
+        self.drill.setVisible(board.drill is not None)
+        if board.drill:
+            n = board.drill.target
+            if board.drill.key == "deaths10":
+                goal = (tr("At most one death by {time}", time="10:00") if n == 1
+                        else tr("At most {n} deaths by {time}", n=n, time="10:00"))
+                action = tr("Check the minimap before stepping past the wave.")
+            else:
+                goal = tr("{n} last hits by {time}", n=n, time="10:00")
+                action = tr("Time the final hit on each creep.")
+            self.drill.setText(f'<b style="color:{theme.BRAND}">{tr("Next drill")}</b> &nbsp; '
+                               f'<b>{goal}</b> &nbsp; {action}')
+        self._place()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._place()
+
+    def _place(self) -> None:
+        n = len(self.board.metrics)
+        cols = max(1, n if self.width() >= 220 * n else 2 if self.width() >= 420 else 1)
+        if self._layout == (n, cols):
+            return
+        self._layout = n, cols
+        for i, (tile, *_) in enumerate(self.tiles):
+            self.grid.removeWidget(tile)
+            self.grid.setColumnStretch(i, int(i < cols))
+            tile.setVisible(i < n)
+            if i < n:
+                self.grid.addWidget(tile, i // cols, i % cols, Qt.AlignTop)
+
+
 class ProfilePage(QWidget):
     def __init__(self, ctl, service: StatsService) -> None:
         super().__init__()
@@ -1360,7 +1489,9 @@ class ProfilePage(QWidget):
         self.column = QWidget()
         self.col = QVBoxLayout(self.column)
         self.col.setContentsMargins(0, 0, 0, 0)
-        self.col.setSpacing(0)
+        self.col.setSpacing(14)
+        self.progress = ProgressCard()
+        self.col.addWidget(self.progress)
         self._row.addWidget(self.column, 0, Qt.AlignTop)
         self._row.addStretch(1)
         self.scroll.setWidget(inner)
@@ -1480,6 +1611,7 @@ class ProfilePage(QWidget):
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
         self._fit()
+        self.progress.refresh(self.ctl.cfg.record.games)
         self.svc.ensure_loaded()
         acc = parse_account(self.account.text())
         if acc and acc != self._shown:
@@ -1488,6 +1620,7 @@ class ProfilePage(QWidget):
             self._play()
 
     def load(self) -> None:
+        self.progress.refresh(self.ctl.cfg.record.games)
         acc = parse_account(self.account.text())
         if not acc:
             self._shown = 0

@@ -28,7 +28,8 @@ from .rules.base import mmss
 from . import follow as follow_lib
 from .knowledge import focus as focus_lib
 from .knowledge import mode as game_mode
-from .state import DEMO_MATCH, POST_GAME, GameStateStore, HistoryPoint, Snapshot
+from .state import DEMO_MATCH, POST_GAME, GameStateStore, HistoryPoint, Snapshot, allies_near
+from .rules.economy import spendable
 from .rules.survival import TRAVEL_BOOTS
 
 REVIEW_DIR = LOG_DIR.parent / "reviews"
@@ -64,10 +65,12 @@ CAUSE_TEXT = {
     "enemy_side": "was deep on the enemy's side of the map",
     "after_warning": "died within 20 s of a warning from Doty",
     "unspent_gold": f"died holding {UNSPENT_GOLD:,}+ unspent gold",
+    "alone": "had no ally within a few seconds' walk",
 }
 # How much each cause counts per death when ranking focus points. Ignoring a warning and staying in a
 # lost fight are the most fixable habits, so they edge ahead on ties.
-CAUSE_WEIGHT = {"after_warning": 1.3, "low_hp_fight": 1.2, "no_tp": 1.0, "enemy_side": 1.0, "unspent_gold": 0.8}
+CAUSE_WEIGHT = {"after_warning": 1.3, "low_hp_fight": 1.2, "no_tp": 1.0, "enemy_side": 1.0, "alone": 1.0,
+                "unspent_gold": 0.8}
 
 
 @dataclass
@@ -85,6 +88,14 @@ class Death:
     causes: list[str] = field(default_factory=list)
     unspent_points: int | None = None  # skill points waiting to be spent when you died (None: not known)
     buyback_ready: bool | None = None  # buyback off cooldown and the gold for it, as you died (None: not known)
+    # Living allies within a few seconds' walk in the last seconds alive, the most there were (None: not known)
+    allies_near: int | None = None
+    buyback_reserved: int = 0
+
+    @property
+    def unspent_gold(self) -> int:
+        """The same spendable balance the live coach used before this death."""
+        return max(0, self.gold_before - self.buyback_reserved)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> Death:
@@ -129,6 +140,8 @@ class Review:
     # This game's focus (knowledge/focus.py) and how it went: {"key", "title", "value", "target", "hit", "trend",
     # "source", "item_name"}; {} when there was none.
     practice: dict[str, Any] = field(default_factory=dict)
+    # An unfinished review carries the agreed goal across a settings restart.
+    practice_plan: dict[str, Any] = field(default_factory=dict)
     # The match plan (coach/match_plan.py) as the game ended: {"revisions", "win", "milestones": [{"kind", "var",
     # "value", "by", "label", "state", "at"}]}, each milestone once with how it ended; {} when there was none.
     plan: dict[str, Any] = field(default_factory=dict)
@@ -204,8 +217,10 @@ def death_causes(death: Death, team: str) -> list[str]:
         causes.append("enemy_side")
     if any(_is_warning(line) for line in death.said):
         causes.append("after_warning")
-    if death.gold_before >= UNSPENT_GOLD:
+    if death.unspent_gold >= UNSPENT_GOLD:
         causes.append("unspent_gold")
+    if death.allies_near == 0:
+        causes.append("alone")
     return causes
 
 
@@ -229,12 +244,14 @@ def _cause_point(cause: str, n: int, total: int) -> str:
         "enemy_side": f"{deaths} happened deep on the enemy's side of the map: only go there with your team "
                       f"or vision.",
         "unspent_gold": f"You died {_times(n)} holding {UNSPENT_GOLD:,}+ gold: buy items before you fight.",
+        "alone": f"{deaths} came with no ally within a few seconds' walk: move with your team, or farm where your "
+                 f"towers and wards cover you.",
     }[cause]
 
 
 def _farm_point(review: Review) -> tuple[float, str] | None:
     rate, median = review.lh_per_min_10, review.benchmark_lh_per_min
-    if rate is None or not median or rate >= median * FARM_BEHIND:
+    if review.role == "support" or rate is None or not median or rate >= median * FARM_BEHIND:
         return None
     hero = review.hero_name or "this hero's"
     text = (f"{review.lh_10} last hits at 10:00; {hero} players average {median:.1f} a minute "
@@ -356,6 +373,7 @@ class MatchRecorder:
         self._ended = False  # post-game reached and the review written
         self._mode = "normal"  # the match's mode as of its latest update (knowledge/mode.py)
         self._saw_game = False
+        self._custom_game = False
         self._clock = 0
         self._recorded_from = 0
         self._duration = 0
@@ -376,6 +394,7 @@ class MatchRecorder:
         self._purchases: list[tuple[str, int]] = []  # (item key, clock) for every copy of every item that arrived
         self._held: Counter[str] | None = None  # what was held at the last update (None: not seen yet)
         self._unspent_s = 0  # seconds holding a skill point past the grace
+        self._points_seen = False
         self._point_since: int | None = None  # clock a skill point started waiting
         self._point_clock: int | None = None  # the last clock counted
         self._role: Any = None
@@ -437,8 +456,11 @@ class MatchRecorder:
         if not isinstance(game_map, dict) or "clock_time" not in game_map:
             return  # no clock, nothing to stamp; the next full payload catches up
         self._clock = snap.clock
+        self._custom_game |= snap.custom_game
         if self.kb is not None:
             self._mode = self.kb.mode.key
+        elif store is not None:
+            self._mode = game_mode.of(store.memory).key
         if snap.game_state == POST_GAME:
             self._note_end(snap)
             self._finish(ended=True)
@@ -447,8 +469,11 @@ class MatchRecorder:
             return
         if not self._saw_game:
             self._start(snap)
+            if self._focus and store is not None and "focus" not in store.memory:
+                store.memory.update(focus=self._focus["key"], focus_plan=self._focus, focus_said=True)
         if snap.hero("health") is not None:
-            self._history.append(HistoryPoint(snap.received_t, snap.clock, snap.hp_pct, snap.gold, snap.alive))
+            self._history.append(HistoryPoint(snap.received_t, snap.clock, snap.hp_pct, snap.gold, snap.alive,
+                                              allies_near=allies_near(snap)))
         self._check_death(snap, store)
         self._check_items(snap)
         self._sample_minute(snap)
@@ -478,6 +503,7 @@ class MatchRecorder:
     def _watch_points(self, snap: Snapshot) -> None:
         """Time spent holding a skill point, once a level-up's few seconds of grace are over (alive only)."""
         points = self._unspent(snap) if snap.alive and snap.clock >= 0 else None
+        self._points_seen |= points is not None
         if not points:
             self._point_since = None
         elif self._point_since is None:
@@ -514,6 +540,10 @@ class MatchRecorder:
         self._purchases = list(old.purchases)
         self._seen_items |= {key for key, _clock in old.bought}
         self._minutes = list(old.minutes)
+        self._points_seen = old.unspent_point_s is not None
+        self._unspent_s = old.unspent_point_s or 0
+        if old.practice_plan.get("key") in focus_lib.TOPICS:
+            self._focus = old.practice_plan
         self._follow.done = [dict(c) for c in old.calls if isinstance(c, dict)]
         self._duration = max(self._duration, old.duration)
 
@@ -566,14 +596,17 @@ class MatchRecorder:
             low_hp_s=_low_hp_seconds(points),
             had_tp=_had_tp(before),
             gold_before=_int(gold_before),
+            buyback_reserved=max(0, _int(gold_before) - spendable(before, game_mode.Mode(self._mode))),
             gold_lost=gold_lost,
             items=[self._item_label(it.name) for it in before.inventory + before.backpack],
             said=[dict(line) for line in self._said if snap.clock - SAID_WINDOW_S <= line["clock"] <= snap.clock],
         )
+        near = [p.allies_near for p in points if p.allies_near >= 0]
+        death.allies_near = max(near) if near else None
         death.causes = death_causes(death, self._team or snap.team)
         death.unspent_points = self._unspent(before)
         cost, cooldown = snap.hero("buyback_cost", None), snap.hero("buyback_cooldown", None)
-        if cost is not None and gold_now is not None:
+        if _int(cost) > 0 and cooldown is not None and gold_now is not None:
             death.buyback_ready = _int(cooldown) <= 0 and _int(gold_now) >= _int(cost)
         self._deaths.append(death)
 
@@ -598,12 +631,19 @@ class MatchRecorder:
                 self._bought.append((it.name, snap.clock))
 
     def _sample_minute(self, snap: Snapshot) -> None:
-        if snap.clock < 0 or (self._minutes and self._minutes[-1]["clock"] // 60 >= snap.clock // 60):
+        if snap.clock < 0:
             return
-        sample = {"clock": snap.clock, "gold": snap.gold, "level": snap.level}
+        if self._minutes and self._minutes[-1]["clock"] // 60 >= snap.clock // 60:
+            # An incomplete first payload at 10:00 mustn't create a perfect lane or zero last hits.
+            sample = self._minutes[-1]
+            if not 600 <= sample["clock"] <= snap.clock < 600 + focus_lib.CHECK_WINDOW:
+                return
+        else:
+            sample = {"clock": snap.clock, "gold": snap.gold, "level": snap.level}
+            self._minutes.append(sample)
         for key in ("gpm", "xpm", "last_hits", "denies", "kills", "deaths", "assists"):
-            sample[key] = _int(snap.player(key, 0))
-        self._minutes.append(sample)
+            if key not in sample and (value := focus_lib.counter(snap, key)) is not None:
+                sample[key] = value
 
     # names -------------------------------------------------------------------------------------
     def _is_big(self, item: str) -> bool:
@@ -629,13 +669,14 @@ class MatchRecorder:
             return None
         self._ended = ended
         review = self._build()
-        if ended and not review.demo:
+        if (ended and not review.demo and not self._custom_game and review.won is not None
+                and review.recorded_from <= JOINED_LATE_S):
             self._grade_focus(review)  # (a match cut short isn't graded: its numbers aren't the game's)
         self.last_review = review
         self.last_path = self._save(review)
         if self.last_path is not None and self.keep_reviews > 0:
             prune_reviews(self.out_dir, self.keep_reviews, spare=self.last_path)
-        if ended and self.remember_games:
+        if ended and self.remember_games and not self._custom_game:
             self._remember(review)
         return review
 
@@ -670,15 +711,26 @@ class MatchRecorder:
         its target, hit or missed and its trend into the review."""
         focus = focus_lib
         plan = self._focus or {}
+        if not focus.applies(plan, review.mode, self._role):
+            plan = {}
         ctx = {"hero_id": review.hero_id, "role": self._role, "mode": review.mode,
                "bracket": getattr(self.kb, "bracket", 0) if self.kb is not None else 0,
-               "level": plan.get("level", "some"),
+               "level": plan.get("level", "some"), "plan": plan, "skipped": getattr(self.kb, "skipped", ()),
                "cache_dir": getattr(self.kb, "cache_dir", None) if self.kb is not None else None}
         try:
             results = focus.grade(review, ctx)
             key = plan.get("key", "")
+            if self._deaths_count is None or len(review.deaths) != review.kda[1]:
+                for needs_all_deaths in ("deaths_with_gold", "deaths_no_tp", "buyback"):
+                    results.pop(needs_all_deaths, None)
             history = focus.add_game(focus.entry_for(review, results, key, ctx["level"], self._role),
                                      self.focus_history)
+            if plan and "deaths10" in results:
+                choice = focus.choose(history, ctx["level"], self._role, review.mode, plan.get("topics_off", ()))
+                if choice and choice.key == "deaths10":
+                    from .rules.focus import next_lane_drill
+
+                    review.focus = [next_lane_drill(choice), *review.focus[:2]]
         except Exception as exc:  # the review must never fail on its focus
             print(f"[doty] couldn't grade this game's focus: {exc!r}")
             return
@@ -693,7 +745,8 @@ class MatchRecorder:
 
     def _build(self) -> Review:
         p = self._last_player
-        at_10 = next((m for m in self._minutes if 600 <= m["clock"] < 630), None)
+        at_10 = next((m for m in self._minutes if 600 <= m["clock"] < 600 + focus_lib.CHECK_WINDOW
+                      and "last_hits" in m), None)
         review = Review(
             match_id=self._match_id,
             hero=self._hero,
@@ -707,13 +760,14 @@ class MatchRecorder:
             last_hits=_int(p.get("last_hits")),
             denies=_int(p.get("denies")),
             lh_10=at_10["last_hits"] if at_10 else None,
-            dn_10=at_10["denies"] if at_10 else None,
+            dn_10=at_10.get("denies") if at_10 else None,
             gpm=_int(p.get("gpm")),
             xpm=_int(p.get("xpm")),
             items=list(self._items),
             bought=list(self._bought),
             purchases=list(self._purchases),
-            unspent_point_s=self._unspent_s,
+            unspent_point_s=self._unspent_s if self._points_seen else None,
+            practice_plan=dict(self._focus) if not self._ended and self._clock >= 0 else {},
             role=focus_lib.role_group(self._role),
             plan={**self._plan, "milestones": [dict(m) for m in self._plan.get("milestones") or []]},
             enemies=list(self._enemies),
@@ -817,6 +871,8 @@ def _death_line(d: Death) -> str:
         bits.append(f"HP under a third for {d.low_hp_s:.0f} s")
     if d.gold_before:
         bits.append(f"{d.gold_before:,} gold, lost {d.gold_lost:,}")
+        if d.buyback_reserved:
+            bits.append(f"{d.buyback_reserved:,} reserved for buyback")
     warned = [line for line in d.said if _is_warning(line)][-2:]
     bits += [f'Doty said "{str(line.get("text", ""))[:90]}" at {mmss(_int(line.get("clock")))}' for line in warned]
     return " | ".join(bits)
@@ -846,11 +902,16 @@ def review_prompt(review: Review) -> str:
     ]
     if r.recorded_from > JOINED_LATE_S:
         lines.append(f"Doty only saw the game from {mmss(r.recorded_from)} on.")
+    if r.role:
+        lines.append(f"Role: {r.role}.")
     if r.lh_10 is not None:
-        farm = f"Last hits at 10:00: {r.lh_10} (denies {r.dn_10})"
-        if r.benchmark_lh_per_min:
+        farm = f"Last hits at 10:00: {r.lh_10}" + (f" (denies {r.dn_10})" if r.dn_10 is not None else "")
+        if r.benchmark_lh_per_min and r.role != "support" and r.mode != "turbo":
             farm += f"; typical {r.hero_name} games average {r.benchmark_lh_per_min:.1f} a minute over the whole game"
         lines.append(farm + ".")
+    if (r.practice.get("key") in ("lh10", "deaths10")
+            and {"title", "value", "target"} <= r.practice.keys()):
+        lines.append(focus_lib.result_text(r.practice))
     if r.items:
         usual = {name: t for name, _clock, t in r.item_pace}
         lines.append("Item timings: " + ", ".join(

@@ -14,8 +14,8 @@ The scripted demo is always a normal game.
 Turbo's rules, from the Dota 2 wiki (Game modes > Turbo Mode, read 2026-11-09): all experience and creep
 gold doubled; no gold lost on death; respawn 25% faster; weaker towers; every player has a fast flying
 courier that delivers by itself; Secret Shop items sold at every shop; Town Portal Scroll cooldown halved;
-Roshan's respawn halved; Aegis lasts 4 minutes; neutral item tiers arrive twice as fast. The wiki doesn't
-give the Tormentor's Turbo time, so Doty doesn't announce it there. `PACE` (items and levels arriving in
+Roshan's respawn halved; Aegis lasts 4 minutes; neutral item tiers, Lotus and Tormentor timers halved
+(see docs/RESEARCH.md). `PACE` (items and levels arriving in
 about half the time) follows from the doubled gold and experience; it is an estimate, not a rule, and the
 first thing to check against a recorded Turbo match.
 """
@@ -50,7 +50,7 @@ PLAN_NOTE = (" (From normal games: in Turbo both lineups get there about twice a
 REVIEW_NOTE = ("This was a TURBO game: gold and experience come about twice as fast as in a normal game, so GPM, XPM "
                "and item times are not comparable with normal-game numbers, and the usual item times below are "
                "estimates (half a normal game's).")
-ROSHAN_RESPAWN_S = (240, 330)  # half of the normal 8:00-11:00
+ROSHAN_RESPAWN_FACTOR = 0.5  # Turbo halves Roshan's respawn (timings.roshan_window applies it to each kill's window)
 AEGIS_S = 240
 RESPAWN_FACTOR = 0.75
 
@@ -144,13 +144,12 @@ def prompt_note(mode: Mode) -> str:
     """What the coach must know about this game's mode ('' for a normal game)."""
     if not mode.turbo:
         return ""
-    lo, hi = ROSHAN_RESPAWN_S
     return ("TURBO game, not a normal one. All experience and creep gold are doubled, so items and levels come "
-            "about twice as fast and the game is decided around 15:00-25:00: treat this clock as a normal game's "
-            "clock doubled. No gold is lost on death, and respawns are 25% shorter. Towers are much weaker: push "
-            "after every won fight. Each player has a fast courier that delivers by itself, and Secret Shop "
+            "about twice as fast. Use the actual match clock for all timers. No gold is lost on death, and "
+            "respawns are 25% shorter. Towers are weaker. Check survivors, HP and the wave before a push. "
+            "Each player has a fast courier that delivers by itself, and Secret Shop "
             "items are sold at the base shop: never send the player to the Secret Shop or tell them to use the "
-            f"courier. TP scroll cooldown is halved. Roshan respawns {lo // 60}:00-{hi // 60}:{hi % 60:02d} after "
-            f"dying and the Aegis lasts {AEGIS_S // 60}:00. Item timings in this state are already on the Turbo "
-            "clock. Neutral item tiers unlock twice as fast as the objective timings above say, and the Tormentor "
-            "time there is for normal games: don't give a Tormentor time.")
+            "courier. TP scroll cooldown is halved. Roshan respawns in half a normal game's time (the state's "
+            f"\"roshan\" window is already on the Turbo clock) and the Aegis lasts {AEGIS_S // 60}:00. Item timings in "
+            "this state are already on the Turbo clock. Runes and Wisdom times stay the same. Lotus every 1:30. "
+            "Tormentor first at 7:30, then check its map timer. Neutral tiers at 0:00, 7:30, 15:00 and 25:00.")

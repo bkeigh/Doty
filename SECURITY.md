@@ -141,9 +141,8 @@ publisher, or it is deleted without being run.
    ```
 
    The result must match the contents of that file.
-2. **Signature.** Right-click the installer > Properties > Digital Signatures. **Releases up to 0.1.1 are
-   not code-signed**, which is why Windows shows "Windows protected your PC" (choose More info, then Run
-   anyway). That warning means "Windows doesn't know this publisher yet", not "this file is harmful".
+2. **Signature.** Check the release notes for the signing status. Doty 0.2.0 ships unsigned.
+   Windows may show an unknown publisher warning. Verify the file and its build provenance before installing.
 3. **Source.** The code is all here, under the GPL. `docs/RELEASING.md` describes how the installer is
    built from it.
 4. **Where it was built.** Releases after 0.1.1 are built by GitHub Actions from the tagged commit, and

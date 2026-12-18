@@ -83,6 +83,8 @@ class Advice:
     # words instead).
     ask: str = ""
     recheck: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
+    # The strip counts down on game time. With it hidden, use a fixed clock time on the card instead.
+    timer_label: str = ""
 
     @property
     def latency_ms(self) -> float | None:

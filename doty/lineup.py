@@ -16,6 +16,7 @@ Lists are of npc names (npc_dota_hero_x); the coach maps them to display names.
 
 from __future__ import annotations
 
+import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
@@ -220,3 +221,53 @@ class Sightings:
             rest = sorted(picked - allies - set(out[enemy]))
             out[enemy] = (out[enemy] + rest)[:5]
         return out
+
+
+# What a line says about whose side a hero is on ----------------------------------------------------------------
+# A real draft look said "Your team has Dawnbreaker, Tusk, Sniper and you" with Dawnbreaker on the other team. A
+# line that puts an enemy at the player's side ("stay near Huskar", "help Lion", "your Lina") or sends them at an
+# ally ("kill Sven", "their Ogre Magi", "Ogre Magi is missing": allies never go missing from your minimap) tells
+# the player to do the wrong thing.
+_I = "(?i:{})"
+# Right before the name (after any other names listed with it): it's on the player's side.
+ALLY_BEFORE = re.compile(_I.format(
+    r"\b(?:stay|stick|farm|walk|go|group|move|play|rotate|hang|lane|come|head|back|fight|push|wait|hold|regroup)"
+    r"\s+(?:back\s+)?(?:near|with|beside|next to|behind|close to|alongside|by)\s+(?:your\s+)?"
+    r"|\b(?:help|save|protect|follow|join|cover|guard|peel for|group up with|stay on)\s+(?:your\s+)?"
+    r"|\byour\s+(?:ally\s+|teammate\s+|core\s+|support\s+|carry\s+|mid\s+|offlaner\s+)?"
+    r"|\byour team(?:'s| has| is| of)?:?\s+"
+    r"|\ballies?\s*(?:like\s+)?") + r"$")
+# Right before the name: it's on the other side.
+ENEMY_BEFORE = re.compile(_I.format(
+    r"\b(?:kill|gank|chase|focus|hunt|dive|catch|pick off|burst|kite|harass|zone out|trade with|against|"
+    r"lane against|their|enemy|enemy's|enemies|the enemy|their team has|they have)\s+(?:the\s+)?") + r"$")
+# Right after the name (and any other names listed with it): it's on the other side.
+ENEMY_AFTER = re.compile(_I.format(
+    r"^\s*(?:is|are)\s+(?:missing|not on the (?:mini)?map|roaming|hunting you|coming for you)\b"
+    r"|^\s*(?:can|will|could)\s+(?:kill|gank|catch|burst)\s+you\b"))
+
+
+def wrong_side(text: str, sides: dict[str, str]) -> list[tuple[str, str]]:
+    """The heroes a line puts on the wrong side: [(name, "ally"|"enemy" as the line has it)]. `sides`: every name
+    a hero in this game goes by (display names, nicknames) -> "ally" or "enemy", from what is confirmed. Only
+    the hero's own clause counts, and only the words right around it."""
+    if not text or not sides:
+        return []
+    names = sorted((n for n in sides if n), key=len, reverse=True)
+    any_name = "|".join(re.escape(n) for n in names)
+    mention = re.compile(rf"(?<![A-Za-z'])({any_name})(?![A-Za-z])")
+    lead = re.compile(rf"(?:(?:{any_name})(?:'s)?\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+or\s+))+$")
+    trail = re.compile(rf"^(?:\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+or\s+)(?:{any_name}))+")
+    out: list[tuple[str, str]] = []
+    for m in mention.finditer(text):
+        name, real = m.group(1), sides[m.group(1)]
+        before = re.split(r"[.;:!?(]|\bbut\b|\bwhile\b", text[:m.start()])[-1]
+        before = lead.sub("", before)  # "stay near Sven and Ogre Magi": Ogre Magi has "stay near" too
+        after = trail.sub("", text[m.end():])
+        if after.startswith("'s"):
+            continue  # "Huskar's Inner Fire": anyone's spell
+        said = ("ally" if ALLY_BEFORE.search(before) else
+                "enemy" if ENEMY_BEFORE.search(before) or ENEMY_AFTER.search(after) else "")
+        if said and said != real and (name, said) not in out:
+            out.append((name, said))
+    return out

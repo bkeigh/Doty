@@ -232,6 +232,9 @@ class MatchRecord:
                     "t": self.now(), "clock": snap.clock if snap is not None else None, "source": adv.source,
                     "rule": rule_of(adv), "priority": int(adv.priority), "category": adv.category,
                     "speak": bool(adv.speak), "spoken": spoken(adv, self.voiced_max), "text": adv.text,
+                    # The bench applies the speech gate's exception to answers, including the opening plan
+                    # and death advice. Keep only the flag, never the player's question.
+                    **({"asked": True} if getattr(adv, "asked", False) else {}),
                 }, ensure_ascii=False) + "\n")
                 self._advice.flush()
             except OSError:

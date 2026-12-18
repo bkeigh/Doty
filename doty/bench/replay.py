@@ -200,8 +200,10 @@ class Replay:
     `heroes`: the npc names in the match, when known from elsewhere (the game data doesn't list them)."""
 
     def __init__(self, kb=None, cfg: Config | None = None, backend: Backend | None = None, label: str = "replay",
-                 rules: bool = True, heroes: Iterable[str] | None = None, level: str = "some") -> None:
+                 rules: bool = True, heroes: Iterable[str] | None = None, level: str = "some",
+                 timings: bool = False) -> None:
         self.cfg = cfg or Config()
+        self.samples_ns: list[tuple[int, int]] | None = [] if timings else None
         self.kb = kb
         self.label = label
         self.heroes = list(heroes) if heroes else None
@@ -288,6 +290,8 @@ class Replay:
 
     def _feed(self, payload: dict, wall_t: float) -> None:
         store, kb = self.store, self.kb
+        # SimClock freezes the seconds APIs to drive cooldowns. The nanosecond timer stays real.
+        start = time.perf_counter_ns() if self.samples_ns is not None else 0
         snap = store.ingest(payload, received_t=time.perf_counter())
         mode = game_mode.observe(snap, store, self.cfg.rules.game_mode, None)
         if kb is not None:
@@ -298,7 +302,11 @@ class Replay:
                 note = build.note(kb, item)
                 note.rule_id = "build"
                 self.bus.publish(note)
+        before_rules = time.perf_counter_ns() if self.samples_ns is not None else 0
         self.engine.on_snapshot(snap)
+        if self.samples_ns is not None and snap.in_game and snap.has_hero:
+            end = time.perf_counter_ns()
+            self.samples_ns.append((end - before_rules, end - start))
         if self.coach is not None:
             self.coach.on_snapshot(snap)
         self.bus.tick()

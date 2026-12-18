@@ -8,6 +8,7 @@ target to beat:
 |------------------|----------------------------------------------------------|-------------------------------------------|
 | lh10             | last hits at 10:00                                       | the hero card's pace, one rank up (else   |
 |                  |                                                          | your rank's; else a fixed number a level) |
+| deaths10         | deaths on the scoreboard at 10:00                        | one fewer than your usual count           |
 | deaths_no_tp     | deaths with no TP scroll in the TP slot                  | 0                                         |
 | deaths_with_gold | deaths holding UNSPENT_GOLD or more unspent gold         | 0                                         |
 | key_item         | how late the card's first key item came, in seconds      | 0 (by the card's timing target)           |
@@ -40,11 +41,14 @@ from ..config import LOG_DIR
 
 if TYPE_CHECKING:
     from ..review import Review
+    from ..state import Snapshot
 
 HISTORY_FILE = LOG_DIR.parent / "focus.json"
 HISTORY_KEPT = 200
 FORMAT = 1
 RECENT = 5  # the games a topic's trend and its gap are read from
+MIN_LANES = 3  # don't make an early death drill out of one bad lane
+CHECK_WINDOW = 10  # live call and review use the same first reading in this many seconds
 MASTERED_AFTER = 3  # hit this many measured games in a row: mastered, it isn't chosen again until missed
 ROTATE_AFTER = 3  # the focus this many games running: another one gets a turn (when another has a gap)
 UNSPENT_GOLD = 2000  # (as review.UNSPENT_GOLD)
@@ -58,7 +62,7 @@ ALL_LEVELS = frozenset(LH_BY_LEVEL)
 @dataclass(frozen=True)
 class Target:
     value: float
-    source: str  # "card_up" | "card_rank" | "fixed"
+    source: str  # "card_up" | "card_rank" | "card" | "fixed" | "personal"
     item: str = ""  # key_item: the item (key) and its name
     item_name: str = ""
     at: float = 0.0  # key_item: the card's timing target (game seconds); the value is then 0 (seconds late)
@@ -90,23 +94,48 @@ def _turbo(review: "Review") -> bool:
     return getattr(review, "mode", "normal") == "turbo"
 
 
+def counter(snap: "Snapshot", key: str) -> int | None:
+    """A real scoreboard number, including zero. Don't turn missing or invalid readings into zero."""
+    raw = snap.player(key, None)
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if value >= 0 else None
+
+
 def _lh10(review: "Review", _t: Target) -> float | None:
     if review.recorded_from > 60:  # (Doty joined late: the lane wasn't seen)
         return None
     return float(review.lh_10) if review.lh_10 is not None else None
 
 
+def _deaths10(review: "Review", _t: Target) -> float | None:
+    """Use the game's counter. Counting observed deaths would reward a hole in the feed."""
+    if review.recorded_from > 60 or review.duration < 600:
+        return None
+    for sample in review.minutes:
+        n = sample.get("deaths")
+        if 600 <= sample.get("clock", -1) < 600 + CHECK_WINDOW and isinstance(n, int) and n >= 0:
+            return float(n)
+    return None
+
+
 def _deaths_no_tp(review: "Review", _t: Target) -> float | None:
-    seen = [d for d in review.deaths if d.had_tp is not None]
     if review.duration < 600:
         return None
-    return float(sum(1 for d in seen if d.had_tp is False))
+    missed = sum(d.had_tp is False for d in review.deaths)
+    if not missed and any(d.had_tp is None for d in review.deaths):
+        return None  # no confirmed miss, but there's no proof the player met the goal either
+    return float(missed)
 
 
 def _deaths_with_gold(review: "Review", _t: Target) -> float | None:
     if review.duration < 600:
         return None
-    return float(sum(1 for d in review.deaths if d.gold_before >= UNSPENT_GOLD))
+    return float(sum(1 for d in review.deaths if d.unspent_gold >= UNSPENT_GOLD))
 
 
 def _key_item(review: "Review", target: Target) -> float | None:
@@ -130,7 +159,9 @@ def _skill_points(review: "Review", _t: Target) -> float | None:
 def _buyback(review: "Review", _t: Target) -> float | None:
     if _turbo(review) or review.duration < 1800:
         return None
-    late = [d for d in review.deaths if d.clock >= 1800 and getattr(d, "buyback_ready", None) is not None]
+    late = [d for d in review.deaths if d.clock >= 1800]
+    if any(d.buyback_ready is None for d in late):
+        return None
     return float(sum(1 for d in late if not d.buyback_ready))
 
 
@@ -142,7 +173,7 @@ def farm_stall_minutes(review: "Review") -> int | None:
     income: list[tuple[int, float]] = []
     for a, b in zip(samples, samples[1:]):
         ma, mb = a["clock"] / 60.0, b["clock"] / 60.0
-        if mb - ma < 0.5 or b["clock"] < start:
+        if not 0.5 <= mb - ma <= 1.5 or b["clock"] < start or not a.get("gpm") or not b.get("gpm"):
             continue
         earned = b.get("gpm", 0) * mb - a.get("gpm", 0) * ma
         income.append((b["clock"], earned / (mb - ma)))
@@ -162,6 +193,17 @@ def _farm_stalls(review: "Review", _t: Target) -> float | None:
 # targets -------------------------------------------------------------------------------------------------------
 def _fixed(value: float) -> Callable[[dict[str, Any]], Target]:
     return lambda _ctx: Target(value, "fixed")
+
+
+def _deaths_target(ctx: dict[str, Any]) -> Target:
+    """One fewer than the recent median. A single outlier shouldn't move the goalposts.
+
+    Until a goal is actually set, score against one death so a run of clean lanes doesn't trigger a drill.
+    """
+    recent = ctx.get("recent") or ()
+    if len(recent) < MIN_LANES:
+        return Target(1, "fixed")
+    return Target(max(1, statistics.median_low(recent) - 1), "personal")
 
 
 def _lh_target(ctx: dict[str, Any]) -> Target | None:
@@ -214,6 +256,7 @@ TOPICS: dict[str, Topic] = {t.key: t for t in (
           _fixed(2)),
     Topic("key_item", "Your first key item", UPPER, CORE, "items", "low", 120.0, _key_item, _item_target),
     Topic("buyback", "Late deaths without buyback", UPPER, SUPPORT, "gold", "low", 1.0, _buyback, _fixed(0)),
+    Topic("deaths10", "Deaths by 10:00", ALL_LEVELS, SUPPORT, "deaths", "low", 1.0, _deaths10, _deaths_target),
 )}
 # With no history: the first that fits the level, the role and the switches.
 DEFAULTS = {"new": ("lh10", "deaths_no_tp", "skill_points"), "learning": ("lh10", "deaths_no_tp", "deaths_with_gold"),
@@ -266,11 +309,23 @@ def grade(review: "Review", ctx: dict[str, Any]) -> dict[str, list[float]]:
     game's final role is that role (a support's last hits aren't a core's miss, and stay out of the core trend)."""
     out: dict[str, list[float]] = {}
     group = role_group(ctx.get("role"))
+    plan = ctx.get("plan") or {}
     for topic in TOPICS.values():
         if not any_role(topic) and group not in topic.roles:
             continue
         try:
-            target = topic.target(ctx)
+            # A hero card can arrive or change mid-match and the final role can be more specific.
+            # Grade the number and item announced at the horn, even if today's card says otherwise.
+            if plan.get("key") == topic.key and isinstance(plan.get("target"), (int, float)):
+                target = Target(plan["target"], plan.get("source", ""), plan.get("item", ""),
+                                plan.get("item_name", ""), plan.get("at", 0))
+            else:
+                target = topic.target(ctx)
+            if topic.key == "key_item" and target and "plan" in ctx:
+                planned = plan.get("key") == topic.key
+                bought = any(item == target.item for item, _ in review.purchases or review.bought)
+                if target.item in ctx.get("skipped", ()) or not (planned or bought):
+                    continue  # an unrelated card item the player never built isn't a giant timing miss
             value = topic.measure(review, target) if target is not None else None
         except Exception as exc:  # one topic's data being odd mustn't lose the rest
             print(f"[doty] focus {topic.key}: {exc!r}")
@@ -360,6 +415,12 @@ def choose(history: list[dict[str, Any]], level: str = "some", role: Any = None,
     level = level if level in ALL_LEVELS else "some"
     games = _games(history, mode, role)
     fit = [t for t in TOPICS.values() if fits(t, level, role, topics_off) and (any_role(t) or not any_role_only)]
+    if mode == "turbo":
+        fit = [t for t in fit if t.key != "buyback"]
+    # A single bad lane (or a few good ones) should never make "die less" the default.
+    lanes = trend(history, "deaths10", mode, role)
+    if len(lanes) < MIN_LANES or statistics.median_low(lanes) < 2:
+        fit = [t for t in fit if t.key != "deaths10"]
     if not fit:
         return None
     recent_focus = [g.get("focus", "") for g in games[-ROTATE_AFTER:]]
@@ -369,7 +430,10 @@ def choose(history: list[dict[str, Any]], level: str = "some", role: Any = None,
         rows = _rows(history, t.key, mode, role)[-RECENT:]
         if not rows or mastered(history, t.key, mode, role):
             continue
-        gap = sum(t.gap(v, target) for v, target in rows) / len(rows)
+        if t.key == "deaths10":
+            gap = t.gap(statistics.median_low(lanes), 1)
+        else:
+            gap = sum(t.gap(v, target) for v, target in rows) / len(rows)
         if gap > 0:
             scored.append((gap, t.key))
     scored.sort(key=lambda s: (-s[0], list(TOPICS).index(s[1])))
@@ -394,6 +458,40 @@ def choose(history: list[dict[str, Any]], level: str = "some", role: Any = None,
 
 
 # what it says -----------------------------------------------------------------------------------------------------
+def applies(plan: dict[str, Any], mode: str, role: Any) -> bool:
+    """A guess at the horn can be wrong. Stop coaching it if the actual role or mode disagrees."""
+    topic = TOPICS.get(plan.get("key", ""))
+    return bool(topic and plan.get("mode", mode) == mode
+                and (any_role(topic) or not settled(role) or role_group(role) in topic.roles))
+
+
+def live_goal(plan: dict[str, Any], snap: "Snapshot", mode: str, role: Any, skipped=()) -> str:
+    """Give the AI the same active target as the rule. Already settled goals belong in the review."""
+    if not applies(plan, mode, role):
+        return ""
+    key, target = plan["key"], plan.get("target")
+    title = TOPICS[key].title
+    if key in ("lh10", "deaths10"):
+        if snap.clock >= 600 or target is None:
+            return ""
+        if key == "deaths10":
+            deaths = counter(snap, "deaths")
+            if deaths is None or deaths > target:
+                return ""
+            return f"{title} (at most {target:g}, now {deaths}). Check the minimap before stepping up."
+        lh = counter(snap, "last_hits")
+        if lh is not None:
+            if lh >= target:
+                return ""
+            return f"{title} (target {target:g}, {target - lh:g} left in {mmss(600 - max(0, snap.clock))})"
+    if key == "key_item":
+        at = plan.get("at") or 0
+        if snap.clock >= at or plan.get("item") in skipped or plan.get("item") in snap.all_item_names():
+            return ""
+        return f"{title} ({plan.get('item_name') or plan.get('item')} by {mmss(at)})"
+    return title + (f" (target {target:g})" if isinstance(target, (int, float)) else "")
+
+
 def why_text(plan: dict[str, Any]) -> str:
     """For "why?" after a focus line: why this topic this game, and where its number comes from (the plan rules/
     focus.py keeps in store.memory["focus_plan"])."""
@@ -409,6 +507,7 @@ def why_text(plan: dict[str, Any]) -> str:
         out += " (your last games: " + ", ".join(f"{v:g}" for v in recent[-3:]) + ")"
     source = {"card_up": "what players a rank above you reach on this hero",
               "card_rank": "what players of your rank reach on this hero",
+              "personal": "one fewer death by 10:00 than your typical recent game",
               "fixed": ""}.get(str(plan.get("source") or ""), "")
     return out + (f". The target is {source}." if source else ".")
 

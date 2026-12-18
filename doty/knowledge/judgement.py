@@ -82,6 +82,11 @@ OVERRIDES: dict[str, tuple[dict[str, Any], str, str]] = {
     # would make Nullifier "dispel" it. It's a debuff on the enemies (armor and attack damage), no disable.
     "lycan_howl": ({"hostile": True, "self_buff": False, "disable": "", "unit": False},
                    "a debuff on all enemies (armor, attack damage), not a buff and not a fear", "7.41"),
+    # "Cannot be cast if Dazzle's body is rooted": the root is a condition on Dazzle, not something done to enemies.
+    "dazzle_through_the_realm": ({"hostile": False, "disable": "", "unit": False, "dmg": ""},
+                                 "Dazzle moving his own body to his spirit; the root it names is on himself", "7.42"),
+    # dotaconstants says dispellable; Valve's 7.42 notes say the new innate "Cannot be dispelled".
+    "lycan_pack_hunter": ({"dispel": "none"}, "Valve's 7.42 notes: cannot be dispelled", "7.42"),
 }
 
 
