@@ -585,8 +585,12 @@ def test_settings_show_the_language_by_flag_and_which_voice_speaks_it(qapp, tmp_
     done, text = win.coach_page._voice_step()
     assert not done and text.startswith("Kitten speaks English only") and "Español" in text
     ctl.cfg.app.language = "en"
+    # Exercise both setup paths regardless of the models already on this machine.
+    monkeypatch.setenv(kitten.FOLDER_ENV, str(tmp_path / "kitten-not-downloaded"))
     done, text = win.coach_page._voice_step()
     assert not done and f"{kitten.DOWNLOAD_MB} MB" in text
+    monkeypatch.setattr(kitten, "installed", lambda folder=None: True)
+    assert win.coach_page._voice_step() == (True, "Doty talks with Kitten, the free voice on this PC.")
     # ElevenLabs chosen with no key, Kokoro on this PC: Kokoro is what speaks (never "one 0 MB download").
     monkeypatch.setattr(kokoro_mod, "installed", lambda folder=None, language="en": True)
     ctl.cfg.voice.engine = "elevenlabs"
