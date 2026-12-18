@@ -145,14 +145,14 @@ publisher, or it is deleted without being run.
    Windows may show an unknown publisher warning. Verify the file and its build provenance before installing.
 3. **Source.** The code is all here, under the GPL. `docs/RELEASING.md` describes how the installer is
    built from it.
-4. **Where it was built.** Releases after 0.1.1 are built by GitHub Actions from the tagged commit, and
-   GitHub records that. With the GitHub CLI:
+4. **Where it was built.** Releases 0.1.0, 0.1.1 and 0.2.0 were built locally. The 0.2.0 installer
+   was built from a clean archive of [commit a41d5a4](https://github.com/bkeigh/Doty/tree/a41d5a4c3a672b86fefc3bd77b02322e0f1615a4).
+   Its checksum can confirm that the downloaded bytes match the published file. It has no GitHub
+   build attestation. For future releases that explicitly include an attestation, use the GitHub CLI.
 
    ```
    gh attestation verify DotySetup-<version>.exe --repo bkeigh/Doty
    ```
-
-   (0.1.0 and 0.1.1 were built on the maintainer's PC, so this doesn't apply to them.)
 
 Some antivirus products flag unsigned programs built with PyInstaller (the tool that packages Doty) on
 sight. If yours does, please open an issue saying which product and which Doty version.

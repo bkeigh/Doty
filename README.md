@@ -572,10 +572,10 @@ are outside both measurements.
 section will say: free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
-- **How a release is made.** From the release after 0.1.1, the installer is built by GitHub Actions
-  ([release.yml](.github/workflows/release.yml)) from the tagged commit in this repository, not on a
-  developer's PC. Once signing is in place, a person approves each signing request before a release is
-  published.
+- **How a release is made.** Doty 0.2.0 was built locally from a clean archive of the
+  [v0.2.0 tag](https://github.com/bkeigh/Doty/tree/v0.2.0). It is unsigned and has no GitHub
+  build attestation. See [SECURITY.md](SECURITY.md) for checksum verification. The
+  [release workflow](.github/workflows/release.yml) supports GitHub-hosted builds and signing.
 - **Committers and reviewers:** [bkeigh](https://github.com/bkeigh)
 - **Approvers:** [bkeigh](https://github.com/bkeigh)
 - **Privacy policy:** there is no Doty server and no telemetry. [SECURITY.md](SECURITY.md) lists everything

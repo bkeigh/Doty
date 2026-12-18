@@ -73,27 +73,35 @@ Never change `AppId` in `doty.iss`; it's how Windows recognises an upgrade of th
 
 ## Publish
 
-**From now on, release through GitHub:** bump the version, commit, then
+After committing the version bump on main, push the tag and source together.
 
-```bash
-git tag v0.1.2
-```
-
-```bash
-git push origin main v0.1.2
+```powershell
+$version = .venv\Scripts\python.exe -c "import doty; print(doty.__version__)"
+$tag = "v$version"
+git tag -a $tag -m "Doty $tag"
+git push --atomic origin main $tag
 ```
 
 The "Release build" workflow builds the installer from that commit and leaves a draft release with the
 installer and its `.sha256`; look it over on the Releases page and publish it. You can also run the
 workflow by hand from the Actions tab to test a build without releasing anything.
 
-By hand from your own PC (how 0.1.0 and 0.1.1 were made; such a file can't be signed by SignPath):
+The 0.2.0 release used a clean local archive of the tag after the hosted build could not start.
+Check the pinned versions, self-test the bundle, publish both files in a draft and verify the draft's
+digest before publishing. Clearly identify a local build in the notes and omit any claim to a GitHub
+attestation. SignPath cannot sign a local build.
 
-```bash
-gh release create v0.1.0 dist\DotySetup-0.1.0.exe dist\DotySetup-0.1.0.exe.sha256 --title "Doty 0.1.0" --notes "First release"
+If the hosted workflow did not create a draft, prepare release notes and stage the verified local files.
+
+```powershell
+$setup = "dist\DotySetup-$version.exe"
+gh release create $tag $setup "$setup.sha256" --draft --verify-tag --title "Doty $version" --notes-file release-notes.md
+gh release view $tag --json assets,isDraft,tagName
+Get-FileHash -Algorithm SHA256 -LiteralPath $setup
 ```
 
-Link to the release page from a small landing page (for example on Vercel).
+Only publish after both uploaded files match. Verify an update from the preceding version,
+then update the pinned download and checksum on [the website](https://www.doty.pro/).
 
 **Updates:** Doty's updater (Settings > App > Updates, `doty/update.py`) reads the latest release of
 `app.update_repo` ("owner/name"). It needs both assets above: the installer and its `.sha256` (it refuses a
