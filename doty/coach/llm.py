@@ -22,12 +22,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable
 
 from .. import marks as marklib
-from .. import nearby
+from .. import decisions, nearby
 from ..advice import Advice, AdviceBus, Priority
 from ..config import CoachConfig
 from .. import triggers as triggerlib
 from ..knowledge import build as buildlib
 from ..knowledge import mode as game_mode
+from ..knowledge import tactics
 from ..lineup import SIDES, Lineup, Sightings, other, wrong_side
 from ..rules import own_way
 from ..rules.base import mmss
@@ -520,10 +521,14 @@ class Coach:
                 self._pushed(adv.text, snap)
                 self.said.append(adv.text)
                 self._heard.append((time.monotonic(), content_words(adv.text)))
+                self._guard_activation(adv)
                 self.bus.publish(adv)
         if snap.in_draft:
             self._draft_from_game(snap)  # (the player's own pick and side, from the game data: no AI)
         if not self.enabled:
+            if self.language == "en" and self.store.just_died and not self._off("deaths"):
+                if cue := (self.store.memory.get("last_death") or {}).get("decision"):
+                    self.bus.publish(Advice(cue, Priority.NORMAL, "coach", source="coach", speak=False, ttl_s=8))
             return
         if snap.in_draft:
             self._maybe_draft_look()
@@ -660,7 +665,8 @@ class Coach:
         if None not in (dead_e, dead_a, seen_e, seen_a):
             lead, prior = dead_e - dead_a, seen_e - seen_a
             if prior < 2 and nearby.push_advantage(snap, dead_e, dead_a):
-                return f"{int(dead_e)} enemies are dead right now: a window for an objective"
+                plan = tactics.exit_play(snap, dead_e, dead_a, self.store.memory)
+                return f"{int(dead_e)} enemies are dead right now. " + (plan.why if plan else "Recheck before committing.")
             if lead <= -2 < prior:
                 return f"{int(dead_a)} of the player's allies are dead right now"
         if self.store.just_respawned:  # (back from a real death, not an Aegis revive mid-fight)
@@ -812,8 +818,18 @@ class Coach:
             return
         if self.language == "en":
             answer = game_clock.answer(game_clock.subject(question), self.store.current, self.store.memory)
+            if not answer:
+                answer = tactics.answer(question, self.store)
+            if not answer and (not self.enabled or self.store.memory.get("last_death")):
+                answer = decisions.answer(question, self.store.current, self.store.memory)
             if not answer and practice.is_question(question):
                 answer = practice.answer(self.games, self.store.current, self.store.memory)
+            if not answer:
+                from ..knowledge import lane_coach
+
+                answer = lane_coach.answer(question, self.store.current, self.kb)
+            if not answer:
+                answer = practice.block_answer(question, self.games)
             if answer:
                 self.history.append((question, answer))
                 self.bus.publish(Advice(answer, Priority.HIGH, "coach", source="coach", asked=True))
@@ -1136,6 +1152,7 @@ class Coach:
                          stale_s=min(WATCH_STALE_SPEECH_S, max(0.5, left)), hold_s=TIP_HOLD_S,
                          recheck=lambda: (generation == self.store.generation and fight == self.store.memory.get("fight_t")
                                           and self._still_right(text, *born)))
+            self._guard_activation(adv)
         else:
             adv = Advice(text, Priority.INFO, "watching", source="coach", trigger_t=t0, speak=False, overlay=False)
             if self._feed_has(text):
@@ -1236,6 +1253,23 @@ class Coach:
         (out / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
         return out
 
+    def _guard_activation(self, adv: Advice) -> None:
+        """A stun can land while a save command is being synthesized."""
+        store = self.store
+        if not store.current or not store.current.alive or not _activation(adv.text):
+            return
+        previous, audio, generation = adv.recheck, adv.check_at_output, store.generation
+
+        def recheck() -> bool:
+            snap = store.current
+            if (not snap or not snap.has_hero or not snap.alive or snap.paused or generation != store.generation
+                    or any(snap.hero(flag) for flag in decisions.HARD_CONTROL)):
+                return False
+            # Only checks explicitly marked for audio are safe off the game thread.
+            return previous() if previous and (adv.held or audio) else True
+
+        adv.recheck, adv.check_at_output = recheck, True
+
     def _speak(self, sentence: str, group: int = 0, asked: bool = False) -> "Advice | None":
         """One sentence of an answer, to the voice. `group`: the answer's card, so the speech gate says or holds
         the answer as one; `asked`: the player asked for it (always said). The line sent (its `speak` and `held`
@@ -1244,6 +1278,7 @@ class Coach:
         if not sentence:
             return None
         line = Advice(sentence, Priority.HIGH, "coach", source="coach", display=False, group=group, asked=asked)
+        self._guard_activation(line)
         self.bus.publish(line)
         return line
 
@@ -1592,7 +1627,9 @@ class Coach:
             if claimed:
                 return f"says the player has what they don't: {self._names(claimed)}"
         if snap is not None:
-            if not snap.custom_game and (wrong := game_clock.wrong_spawn(text) or mistimed_save(text)):
+            if not snap.custom_game and (wrong := game_clock.wrong_spawn(text) or mistimed_save(text, snap)):
+                return wrong
+            if not snap.custom_game and (wrong := tactics.conflict(text, snap, self.store)):
                 return wrong
             tp = self._has_tp_already(text, snap)
             if tp:
@@ -1671,6 +1708,8 @@ class Coach:
                 summary.pop(key, None)
         if "deaths" in off:
             summary.pop("death_cause_candidates", None)  # (no death reviews: nothing to say why with)
+            if not asked:
+                summary.pop("how_you_died", None)
         # This game's practice focus follows its own subject's switch, like the focus rule (rules/focus.py). (The
         # match brief's threat lines stay with "enemy" off: they're the facts that keep a death answer from naming
         # a spell nobody here has; "enemy" off stops the threat call and the coach bringing the enemy up.)
@@ -1974,7 +2013,9 @@ class Coach:
             print(f"[doty] couldn't read your games: {exc!r}")
             return ""
         settled = focuslib.settled(mem.get("role"))
-        sig = (self._trigger_match, mode, role, settled, tuple(enemies), snap.hero_id, len(played), id(played))
+        training_block = bool(mem.get("training") and not mem["training"].get("invalid"))
+        sig = (self._trigger_match, mode, role, settled, tuple(enemies), snap.hero_id, len(played), id(played),
+               training_block)
         if self._games_cache is not None and self._games_cache[0] == sig:
             return self._games_cache[1]
         names = {int(v.get("id") or 0): k for k, v in (self.kb.heroes.items() if self.kb is not None else [])}
@@ -1984,7 +2025,9 @@ class Coach:
             return self.kb.hero_name(npc) if npc and self.kb is not None else f"hero {hero_id}"
 
         text = gameslib.profile_text(played, mode, snap.hero_id, role, enemies, name)
-        if settled and role and not snap.is_demo:
+        if training_block:
+            text += "\nA practice block is in progress. Leave practice reminders to Doty. Keep urgent safety calls."
+        elif settled and role and not snap.is_demo:
             from ..knowledge import progress
 
             observed = progress.coach_text(progress.scoreboard(played, mode, role))
@@ -2365,18 +2408,35 @@ def wrong_skill(kb: "Knowledge | None", text: str, snap: Snapshot | None) -> str
 
 
 
-_DISABLED_ITEM = re.compile(
-    r"(?:^|[.!?;]\s+)(?:press|use|pop|activate) (?:your )?"
+_SAVE_ITEM = (
     r"(?P<item>bkb|black king bar|(?:heaven['’]s )?halberd|manta(?: style)?|force staff|"
-    r"glimmer(?: cape)?|eul['’]s|lotus orb|(?:magic )?wand|ghost scepter) "
+    r"glimmer(?: cape)?|eul['’]s|lotus(?: orb)?|(?:magic )?(?:wand|stick)|ghost(?: scepter)?|"
+    r"(?:hurricane )?pike|wind waker|shadow blade|silver edge|shadow amulet|satanic|blade mail|"
+    r"crimson guard|pipe|(?:guardian )?greaves|mek(?:ansm)?|disperser|blink(?: dagger)?|tp(?: scroll)?)\b"
+)
+_USE_SAVE = r"(?:press|use|pop|activate|cast|hit) (?:your )?"
+_DISABLED_ITEM = re.compile(
+    rf"(?:^|[.!?;,]\s+){_USE_SAVE}{_SAVE_ITEM} "
     r"(?:(?:when|as|once) (?:the )?(?:stun|hex) (?:lands|hits)(?! (?:on|your|an?|the|them)\b)"
     r"|while (?:you['’]re |you are )?(?:stunned|hexed|muted))\b", re.I)
+_ACT_NOW = re.compile(
+    rf"(?:^|[.!?;,]\s+|(?:and|then) )(?:(?:quickly|now) )?(?P<verb>{_USE_SAVE})?{_SAVE_ITEM}"
+    r"(?P<now> (?:now|immediately|out|away|yourself|the silence)\b)?", re.I)
 
 
-def mistimed_save(text: str) -> str | None:
-    """Catch explicit orders to activate a save during hard control. Pre-casts and ally saves are valid."""
+def _activation(text: str) -> str:
+    return next((m["item"] for m in _ACT_NOW.finditer(text) if m["now"] or m["verb"]), "")
+
+
+def mistimed_save(text: str, snap: Snapshot | None = None) -> str | None:
+    """Catch instructions to activate a save during hard control, even when can_cast disagrees."""
     match = _DISABLED_ITEM.search(text)
-    return f"cannot activate {match['item']} while disabled" if match else None
+    if match:
+        return f"cannot activate {match['item']} while disabled"
+    if snap and snap.alive and any(snap.hero(flag) for flag in decisions.HARD_CONTROL):
+        if item := _activation(text):
+            return f"cannot activate {item} while disabled"
+    return None
 
 
 def asks_player(text: str) -> bool:

@@ -366,10 +366,16 @@ class VoiceInput:
         self._update(card, f"“{text}”", final=True, ttl=12)
         shot = None
         from .coach.clock import subject
-        from .coach.practice import is_question
+        from . import decisions
+        from .coach import practice
+        from .knowledge import lane_coach, tactics
 
-        # A direct clock question can be answered from the feed, even while a slow capture is pending.
-        local = getattr(self.coach, "language", "en") == "en" and (subject(text) or is_question(text))
+        # Do not wait up to two seconds for a capture the local answer won't use.
+        store = getattr(self.coach, "store", None)
+        local = getattr(self.coach, "language", "en") == "en" and (
+            subject(text) or practice.is_question(text) or tactics.is_question(text)
+            or practice.is_block_question(text) or lane_coach.is_question(text)
+            or (store and store.memory.get("last_death") and decisions.answer(text, store.current, store.memory)))
         if shot_future is not None and not local:
             try:
                 shot = shot_future.result(timeout=2.0)[0]

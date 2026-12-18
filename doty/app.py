@@ -73,6 +73,10 @@ class Doty:
         self.engine.suggest = cfg.suggest  # which subjects Doty brings up (Settings > Alerts)
         self.engine.prefs = cfg.coach  # "When I go my own way", items never to suggest, your build per hero
         self.voice = Voice(cfg.voice)
+        if cfg.record.games:
+            from .knowledge import training
+
+            self.voice.on_output = lambda adv, cut_in: training.voice_start(self.store, adv, cut_in)
         from . import i18n
 
         self.voice.urgent = frozenset(i18n.tr(line) for line in urgent_lines())
@@ -354,7 +358,7 @@ class Doty:
         events = objectives.timeline(snap, mem, self.cfg.rules, strip=True) if self.cfg.suggest.timers else []
         groups = objectives.select(events, snap.clock, fighting)
         timers = [(group[0].at - snap.clock, [e.label for e in group]) for group in groups]
-        cues = [objectives.cue(group, snap, mem.get("role")) for group in groups]
+        cues = [objectives.cue(group, snap, mem.get("role"), mem) for group in groups]
         item = None
         plan = self._shopping(snap, 1) if self.cfg.suggest.items and not fighting else None
         if plan and plan[0]["cost"] > 0 and plan[0]["left"] > 0:

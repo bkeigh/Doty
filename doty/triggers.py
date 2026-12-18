@@ -41,6 +41,7 @@ from typing import Callable
 
 from . import nearby
 from .advice import Advice, Priority
+from .knowledge import tactics
 from .state import DISABLES, GameStateStore, Snapshot
 
 TRIGGER_LINE = re.compile(r"^\s*TRIGGER:\s*(.+?)\s*=>\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -226,8 +227,8 @@ def facts_for(snap: Snapshot, store: GameStateStore | None = None,
     if extra:
         facts.update(extra)
         if "enemies_dead" in extra and "allies_dead" in extra and store is not None:
-            facts["push_window"] = not facts["in_fight"] and nearby.push_advantage(
-                snap, extra["enemies_dead"], extra["allies_dead"])
+            play = tactics.exit_play(snap, extra["enemies_dead"], extra["allies_dead"], store.memory)
+            facts["push_window"] = bool(not facts["in_fight"] and play and play.kind == "tower")
     return facts
 
 
@@ -282,6 +283,10 @@ class TriggerBook:
             if now_true is None:
                 continue
             if t.was_true is False and now_true:
+                if store and any(c.var == "push_window" for c in t.clauses) and (
+                        0 <= snap.clock - store.memory.get("last_exit_at", -100) < 10):
+                    self.active.remove(t)  # The local rule has already made the post-fight call.
+                    continue
                 if self._said_lately(t.say, snap.clock) or t.late(snap.clock):
                     self.active.remove(t)  # said moments ago and armed again: once was enough (or its time is past)
                     continue
@@ -296,11 +301,32 @@ class TriggerBook:
                 self.active.remove(t)
                 # A prepared call is about this very moment: it cuts in over whatever is being said, and
                 # is dropped rather than said late.
-                out.append(Advice(t.say, Priority.HIGH, "trigger", source="coach", key=f"trigger:{t.condition}",
-                                  trigger_t=snap.received_t, cut_in=True, stale_s=STALE_S))
+                advice = Advice(t.say, Priority.HIGH, "trigger", source="coach", key=f"trigger:{t.condition}",
+                                trigger_t=snap.received_t, cut_in=True, stale_s=STALE_S)
+                if store and any(c.var == "push_window" for c in t.clauses):
+                    advice.recheck = _push_recheck(store, snap)
+                    advice.check_at_output = True
+                out.append(advice)
                 continue
             t.was_true = now_true
         return out
+
+
+def _push_recheck(store: GameStateStore, snap: Snapshot):
+    generation = store.generation
+    original = tactics.fresh_counts(snap, store.memory)
+    dead = tactics.portraits(store.memory)
+    play = tactics.exit_play(snap, *original, store.memory) if original else None
+
+    def check() -> bool:
+        now = store.current
+        return bool(now and now.in_game and not store.fight_active and store.generation == generation
+                    and original and play and play.kind == "tower"
+                    and 0 <= now.clock - snap.clock <= 4 and tactics.portraits(store.memory) == dead
+                    and tactics.fresh_counts(now, store.memory) == original
+                    and tactics.exit_play(now, *original, store.memory) == play)
+
+    return check
 
 
 def _words(text: str) -> frozenset[str]:

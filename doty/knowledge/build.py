@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from ..advice import Advice, Priority
 from ..lineup import SIDES, other
 from ..state import GameStateStore, Snapshot
+from . import lane_coach
 
 if TYPE_CHECKING:
     from .constants import Knowledge
@@ -51,6 +52,7 @@ def observe(snap: Snapshot, store: GameStateStore, kb: "Knowledge | None") -> li
     if kb is None:
         return []
     lineup(snap, store, kb)
+    lane_coach.observe(snap, store, kb)
     mem = store.memory.get("build")
     if mem is None:  # a new match (its memory is empty): last game's passed-on items aren't this game's
         mem = store.memory["build"] = {"marks": {}, "seen": None}

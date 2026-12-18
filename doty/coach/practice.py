@@ -4,7 +4,35 @@ from __future__ import annotations
 
 import re
 
-from ..knowledge import focus, mode, progress
+from ..knowledge import focus, games, mode, progress, training
+
+
+def is_block_question(question: str) -> bool:
+    text = " ".join(question.lower().replace("’", "'").split()).strip(" ?!.")
+    return re.fullmatch(r"(?:hey doty,? )?(?:how (?:is|are) my (?:practice|training)(?: blocks?)? going"
+                        r"|how did i do (?:without reminders|on my own)|did (?:the )?reminders help"
+                        r"|what(?:'s| is) my (?:practice|training) block)", text) is not None
+
+
+def block_answer(question, book) -> str:
+    if not is_block_question(question):
+        return ""
+    if book is None:
+        return "Turn on Remember your games to track practice on this PC."
+    data = games.load(book.path)
+    p = data.get("training")
+    if not training.valid(p):
+        return "Pick one habit in Profile, under Practice blocks."
+    blocks = training.results(data)
+    active = sum(b.n for b in blocks) // p["size"]
+    if active == 3:
+        base, guided, last = blocks
+        return (f"On your own you hit the goal in {last.goals} of {last.n}, versus {base.goals} before "
+                f"and {guided.goals} in the guided block. That can't tell us what caused the change.")
+    now = blocks[active]
+    name = ("Baseline", "Guided practice", "On your own")[active]
+    action = training.instruction(p)
+    return f"{name}. {now.n} of {p['size']} games played. {now.goals} goals met. {action}"
 
 _QUESTION = re.compile(
     r"(?:(?:hey )?doty )?(?:am i (?:improving|getting better)|how am i improving|"

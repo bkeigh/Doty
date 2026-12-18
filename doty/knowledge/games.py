@@ -84,7 +84,7 @@ def games(path: Path | None = None) -> list[dict[str, Any]]:
     return load(path)["games"]
 
 
-def save(book: dict[str, Any], path: Path | None = None) -> None:
+def save(book: dict[str, Any], path: Path | None = None) -> bool:
     path = Path(path or BOOK_FILE)
     book["games"] = sorted(book["games"], key=lambda g: g.get("when") or 0)[-KEEP:]
     try:
@@ -92,8 +92,29 @@ def save(book: dict[str, Any], path: Path | None = None) -> None:
         part = path.with_name(path.name + ".part")
         part.write_text(json.dumps(book, separators=(",", ":")), encoding="utf-8")
         part.replace(path)
+        return True
     except OSError as exc:
         print(f"[doty] couldn't save your games ({exc.__class__.__name__})")
+        return False
+
+
+# The opt-in belongs to the same book as its measurements. Deleting the book or stopping
+# practice invalidates a pending cue immediately, including one already queued for speech.
+practice_revision = 0
+
+
+def set_practice(plan: dict | None, path: Path | None = None) -> bool:
+    global practice_revision
+    with _lock:
+        book = load(path)
+        if plan:
+            book["training"] = plan
+        else:
+            book.pop("training", None)
+        if not save(book, path):
+            return False
+        practice_revision += 1
+        return True
 
 
 def key_for(salt: str, match_id: Any) -> str:
@@ -124,8 +145,11 @@ def add(entries: list[dict[str, Any]], path: Path | None = None, match_ids: list
 
 
 def delete(path: Path | None = None) -> bool:
+    global practice_revision
     try:
-        Path(path or BOOK_FILE).unlink()
+        with _lock:
+            Path(path or BOOK_FILE).unlink(missing_ok=True)
+            practice_revision += 1
         return True
     except FileNotFoundError:
         return False
@@ -141,6 +165,7 @@ def entry_from_review(review: "Review", enemies: list[int] | None = None) -> dic
         return None
     milestones = [m for m in (review.plan or {}).get("milestones") or [] if isinstance(m, dict)]
     from ..review import follow_summary
+    from . import tactics
     from .focus import TOPICS
 
     calls = follow_summary(review)
@@ -152,7 +177,10 @@ def entry_from_review(review: "Review", enemies: list[int] | None = None) -> dic
         "duration": int(review.duration), "recorded_from": int(review.recorded_from or 0),
         "kda": list(review.kda), "lh10": review.lh_10, "gpm": int(review.gpm), "xpm": int(review.xpm),
         "deaths10": int(deaths10) if deaths10 is not None else None,
-        "deaths": [{"clock": d.clock, "causes": list(d.causes)} for d in review.deaths],
+        **({"tactics": tactics.summary(review.tactics)} if getattr(review, "tactics", None) else {}),
+        **({"training": dict(review.training)} if getattr(review, "training", None) else {}),
+        "deaths": [{"clock": d.clock, "causes": list(d.causes),
+                    **({"cue": cue.key} if (cue := d.decision) else {})} for d in review.deaths],
         "items": [[name, clock] for name, clock in review.items][:8],
         "enemies": [int(e) for e in enemies or review.enemies or [] if e],
         **({"focus": {"key": review.practice.get("key", ""), "hit": bool(review.practice.get("hit"))}}
@@ -231,6 +259,29 @@ def _trend(now: float | None, before: float | None, lower_is_better: bool = True
         return "steady"
     better = now < before if lower_is_better else now > before
     return "better" if better else "worse"
+
+
+def _recurring_decision(same: list[dict[str, Any]], role: str) -> str:
+    """One vote per game and cue. No inventory, enemy identity or timeline leaves a review."""
+    if role not in ("support", "core"):
+        return ""
+    games = [g for g in same if g.get("source") == "doty" and g.get("role") == role
+             and g.get("recorded_from", 0) <= 60 and isinstance(g.get("deaths"), list)
+             and len(g["deaths"]) == (g.get("kda") or [0, -1])[1]][-RECENT:]
+    if len(games) < MIN_GAMES:
+        return ""
+    habits = {"numbers": "more nearby enemy icons than friendly heroes",
+              "health": "35% HP or less near an enemy icon",
+              "depth": "deep on their side without nearby help",
+              "cooldown": "a defensive tool still cooling down near an enemy icon",
+              "help": "an enemy icon nearby with no ally within 3,000"}
+    votes = {cue: sum(any(d.get("cue") == cue for d in g["deaths"] if isinstance(d, dict)) for g in games)
+             for cue in habits}
+    key = max(votes, key=votes.get)
+    if votes[key] < MIN_GAMES or votes[key] * 2 <= len(games):
+        return ""
+    return (f"- Repeated cue before a death in {votes[key]} of {len(games)} recent {role} games — {habits[key]}. "
+            "Teach a response only if the same cue appears again. The cause is unknown.")
 
 
 def _death_window(same: list[dict[str, Any]]) -> str:
@@ -344,7 +395,10 @@ def profile_text(games_: list[dict[str, Any]], mode: str, hero_id: int = 0, role
             change = "" if h["before"] is None else f" (was {h['before']}, {h['trend']})"
             parts.append(f"{h['text']}: {h['rate']}{change} (last {min(RECENT, h['games'])})")
         lines.append("- Per game: " + "; ".join(parts) + ".")
-    window = _death_window(_same(games_, mode, role))
+    same = _same(games_, mode, role)
+    if cue := _recurring_decision(same, role):
+        lines.append(cue)
+    window = _death_window(same)
     if window:
         lines.append(window)
     if lh:

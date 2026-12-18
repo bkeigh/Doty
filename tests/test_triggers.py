@@ -74,7 +74,19 @@ def test_prepared_push_needs_a_real_lead_and_a_player_who_can_take_it():
     lead = {"enemies_dead": 2, "allies_dead": 0}
     assert not book.check(_snap(store, 101, hp=300), store, extra=lead)
     assert not book.check(_snap(store, 102, hp=800), store, extra=lead)
-    assert book.check(_snap(store, 112, hp=800), store, extra=lead)[0].text == "Take mid with the wave."
+    assert not book.check(_snap(store, 112, hp=800), store, extra=lead)  # no wave or ally
+    from .test_tactics import lane_view
+
+    data = _snap(store, 113, hp=800, x=0, y=0).raw
+    data["items"]["teleport0"]["can_cast"] = True
+    store.memory["screen"] = {"match": "1", "t": time.monotonic(), "dead": {"dire": ["a", "b"]}}
+    snap = store.ingest({**data, "minimap": lane_view()}, 113)
+    call, = book.check(snap, store, extra=lead)
+    assert call.text == "Take mid with the wave." and call.recheck() and call.check_at_output
+    store.memory["screen"]["dead"]["dire"][0] = "c"
+    assert not call.recheck()
+    store.memory["screen"]["dead"]["dire"].pop()
+    assert not call.recheck()
 
 
 def test_calls_expire_and_unknown_facts_wait():

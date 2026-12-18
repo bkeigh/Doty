@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from ..knowledge import counters, mapinfo, objectives, timings
+from ..knowledge import counters, mapinfo, objectives, tactics, timings
 from ..knowledge import mode as game_mode
 from ..rules.base import mmss
 from ..rules.economy import spendable
@@ -66,6 +66,7 @@ Reading the state JSON:
 - Every word you write outside the tags is read to the player. Talk to them ("you"), never about them ("the player"), and add no notes, asides or second paragraphs.
 - "Match brief" (when given, before the screenshots) lists who is in this game, which side a long game favours ("Timing"), and for each enemy what their abilities do, their cooldowns, which go through Black King Bar, whether their effect can be dispelled ("dispel: any" = a basic dispel such as Manta Style, Lotus Orb, Eul's on yourself or Nullifier and Diffusal on them removes it; "strong only" = only a strong dispel; "none" = nothing removes it), and when their players usually finish their big items. Use it to judge threats, itemize, and time fights (fight before an enemy's spike lands, or play safe after). "Answers to their lineup" are the items that counter these enemies, with why and against whom, already narrowed to what the player's hero can sensibly buy: prefer them over a generic build when the player keeps dying to that thing. "Allies' big spells" are the long-cooldown spells on the player's team: fights go best when they're ready. "Changed lately" lines are Valve's patch notes from the last few patches: trust them over what you remember of a hero.
 - "dead_now" gives both teams' deaths and time down from the top bar. Compare living numbers, nearby heroes, HP and waves before calling a push. Even trades give no numbers advantage. A hero down for a while may return soon.
+- "fight_exit" and "objective_setup" describe the current local call and its evidence. Explain its reason if asked. Avoid repeating it or giving a competing order. An approach is a staging point only. Never predict the side of a power rune. Only call a post-fight tower push with a live allied wave at that tower.
 - "allies" are on the player's team and "enemies" on the other: Doty confirmed them from the game data and several reads of the top bar, and the player's own hero comes from the game itself. Trust these lists over your own reading of a portrait. Before you write a hero's name, check which list it is in: only an ally is someone to stay near, help, save or follow ("your Lina"), and only an enemy is someone to kill, avoid, trade with or count as missing. Never call an ally an enemy or tell the player to fight one; Doty drops a line that gets a side wrong. If "lineup_complete" is false, heroes not listed are unknown: don't name an enemy hero unless it's in "enemies" or you can clearly see it on screen. When the lineup is unknown, coach from what is known (the player's hero, role, lane, items, the clock) and say nothing about the missing lineup: reading it is Doty's job, not the player's.
 - Only name heroes who are in this game. Never mention a hero just because it is common or a usual counter.
 - "your_matchups" is this hero's public win rate against each enemy (OpenDota).
@@ -74,7 +75,7 @@ Reading the state JSON:
 - "match_plan" is this game's plan, which you wrote earlier with more time to think: how the game is won, the goal for now (and until when), the next objective, the threats, and milestones Doty checks against the game ("done", "missed" or "open", with how far along). Hold the player to it: a tip moves them toward the goal or the next objective, or warns them off what would break the plan. Don't recite the plan back; the player can see it. When the game no longer fits the plan (a milestone missed, a lost fight), coach what's best now: Doty writes a new plan soon.
 - "moment" says why Doty is looking now (just respawned, a fight just ended, level 6, an item just finished): a calm moment, so it's a good time to set the next plan and arm TRIGGER calls for it.
 - Recorded games compare your player's recent and previous results for the same mode and role. Prioritize this game's practice goal. Teach one habit with a visible cue and a concrete action. Never claim that following a call caused a win or that an unobserved choice was wrong. After a fight, explain one earlier decision they could repeat or change.
-- "how_you_died" (while dead): the player's last seconds from the game data: their HP shortly before ("hp_before": how fast it went), how long they were stunned, hexed or silenced ("disabled_s"), active items they had ready and never pressed ("ready_but_unused"), where they were, whether their TP was ready, and how many allies were within a few seconds' walk ("allies_nearby": only call the death a lone one when it says they were alone). Base the reason for the death on it: name the one thing that would have saved them (an item to press before the stun lands, a position, a TP out), not a guess.
+- "how_you_died" (while dead) records the last seconds. If "decision" is present, quote its game time and visible cue and teach that one alternative. Enemy icons can include illusions. Never identify the killer from a marker or claim survival was certain. "disabled_s" estimates time under control. "ready_but_unused" and "tp_ready" report the last inventory reading only. Even a ready item may be unusable under control. If no earlier decision was clear, say so and give one useful respawn action using current facts. Never guess a cause.
 - "Their threats to you" (in the match brief) is each enemy's most dangerous spell or trait for the player's hero and its answer, worked out by Doty from their abilities; "death_cause_candidates" (after a death) lists the enemy spells that do what was on the player when they died ("stunned 2.1 s: could be Lion's Earth Spike, ..."), with their answers. Use these as the facts about the enemy: name only spells listed there or in the brief, and say "could be" when several fit.
 - A ready item can be unusable during a stun, hex or mute. For a save, give an earlier visible cue to act on or wait for control to end. Never tell the player to press a save as a stun lands.
 - "in_fight" means the player is taking damage right now. Only interrupt for an immediate survival action.
@@ -126,7 +127,7 @@ Extra lines (Doty reads them, the player doesn't see them):
   TRIGGER: clock >= 19:40 and alive => Roshan is likely up: group mid.
   TRIGGER: push_window and ult_ready => Take mid tower with the next wave.
   TRIGGER: dead and buyback and clock >= 35:00 => Buy back now: defend high ground.
-  Doty checks each condition against the game data ten times a second and says the line the moment it turns true (once, within the next six minutes), even mid-fight. Conditions may only use: hp and mana (percent of max), gold, level, clock (m:ss), respawn_s, hp_lost (percent of max HP lost in the last two seconds: burst damage), enemies_dead / allies_dead (heroes greyed out on the top bar, read by Doty), and allies_near (living allies within 1,500), enemies_near (enemies on the minimap within 3,000) and enemies_seen (enemies on the minimap at all), compared with < <= > >= = !=; item checks, each followed by one item's internal name such as black_king_bar, blink or force_staff (the real name, never a placeholder): "has" and "no" (owned anywhere, or not), "ready" (in the inventory and usable right now) and "afford" (the player's gold covers what is left of it, counting the parts already bought; better than a gold number, which ignores those parts); and the flags alive, dead, in_fight, push_window (a two-hero lead, healthy enough to push, no visible local disadvantage, outside a fight), enemy_side (the player is past the river), tp (TP scroll ready), ult_ready (the player's ultimate is ready), buyback (can buy back right now), alone (no living ally within 3,000), day, night, and what is on the player's hero: silenced, stunned, hexed, disarmed, muted, broken, magic_immune, smoked; joined with "and". A line that says the player is alone needs "alone" in its condition: they may have company by the time it fires. Keep each line under 10 words, action first. Arm calls for what is likely in the next few minutes for this hero and lineup (a power spike, an item finishing, low HP in a dangerous spot, a coordinated play using "push_window", an objective timing), not things already said. Use push_window for a push after a fight. Enemy deaths alone never justify it. Doty itself already calls the player's save items the instant they take burst damage or are silenced in a fight ("Glimmer yourself", "BKB now", "Manta the silence", a full Magic Wand...): don't arm calls for that. Doty also tells the player itself when their gold covers the next part, or the rest, of the item in "next_item": arm an "afford" call only for a different item you want them to buy instead. Only suggest a dispel when it works on that enemy's spell (see "dispel" in the match brief). "armed_calls" lists the ones already waiting; don't repeat them.
+  Doty checks each condition against the game data ten times a second and says the line the moment it turns true (once, within the next six minutes), even mid-fight. Conditions may only use: hp and mana (percent of max), gold, level, clock (m:ss), respawn_s, hp_lost (percent of max HP lost in the last two seconds: burst damage), enemies_dead / allies_dead (heroes greyed out on the top bar, read by Doty), and allies_near (living allies within 1,500), enemies_near (enemies on the minimap within 3,000) and enemies_seen (enemies on the minimap at all), compared with < <= > >= = !=; item checks, each followed by one item's internal name such as black_king_bar, blink or force_staff (the real name, never a placeholder): "has" and "no" (owned anywhere, or not), "ready" (in the inventory and usable right now) and "afford" (the player's gold covers what is left of it, counting the parts already bought; better than a gold number, which ignores those parts); and the flags alive, dead, in_fight, push_window (a two-hero lead after combat, a visible allied wave at a reachable tower, nearby help and an exit), enemy_side (the player is past the river), tp (TP scroll ready), ult_ready (the player's ultimate is ready), buyback (can buy back right now), alone (no living ally within 3,000), day, night, and what is on the player's hero: silenced, stunned, hexed, disarmed, muted, broken, magic_immune, smoked; joined with "and". A line that says the player is alone needs "alone" in its condition: they may have company by the time it fires. Keep each line under 10 words, action first. Arm calls for what is likely in the next few minutes for this hero and lineup (a power spike, an item finishing, low HP in a dangerous spot, a coordinated play using "push_window", an objective timing), not things already said. Use push_window for a push after a fight. Enemy deaths alone never justify it. Doty itself already calls the player's save items the instant they take burst damage or are silenced in a fight ("Glimmer yourself", "BKB now", "Manta the silence", a full Magic Wand...): don't arm calls for that. Doty also tells the player itself when their gold covers the next part, or the rest, of the item in "next_item": arm an "afford" call only for a different item you want them to buy instead. Only suggest a dispel when it works on that enemy's spell (see "dispel" in the match brief). "armed_calls" lists the ones already waiting; don't repeat them.
 
 Current-patch objective timings, for macro advice:
 {timings.prompt_summary()}
@@ -137,8 +138,8 @@ What this patch changed:
 
 KIND_INSTRUCTIONS = {
     "now": "What should I do right now? One or two sentences, at most {max_words} words.",
-    "death": "I just died. In at most {max_words} words: the most likely reason given the state, "
-             "and what to buy or do when I respawn.",
+    "death": "I just died. In at most {max_words} words, cite the earlier decision and one alternative. "
+             "If the decision is missing, say it wasn't clear and teach one respawn action.",
     "plan": "Give me a plan for the next five minutes in at most 60 words: lane or farm pattern, "
             "objective to aim for, and the next two items. Then on a final line write "
             "BUILD: followed by the next 3-4 core items as internal names, comma-separated "
@@ -267,7 +268,7 @@ def state_summary(snap: Snapshot, store: GameStateStore, kb: "Knowledge | None",
     if role is not None and role.label:
         summary["role"] = role.label
     focus_plan = store.memory.get("focus_plan") or {}  # this game's practice goal (rules/focus.py)
-    if focus_plan.get("key"):
+    if focus_plan.get("key") and not focus_plan.get("training"):
         from ..knowledge.focus import live_goal
 
         goal = live_goal(focus_plan, snap, mode.key, role, getattr(kb, "skipped", ()))
@@ -336,6 +337,15 @@ def state_summary(snap: Snapshot, store: GameStateStore, kb: "Knowledge | None",
     dead = dead_now(store, snap.team, kb)
     if dead:
         summary["dead_now"] = dead
+    if snap.alive and not snap.paused and not store.fight_active and not snap.custom_game:
+        counts = tactics.fresh_counts(snap, store.memory)
+        stage = store.memory.get("setup_job")
+        if counts and (play := tactics.exit_play(snap, *counts, store.memory)):
+            summary["fight_exit"] = {"action": play.line, "where": play.target, "why": play.why}
+        elif stage and stage[0] == snap.clock and stage[1].at > snap.clock:
+            job = stage[1]
+            summary["objective_setup"] = {"objective": job.kind, "at": mmss(job.at),
+                                          "action": job.cue, "why": job.why}
     near = near_you(snap, store, kb, dead.get("enemies") if dead else None)
     if near:
         summary["near_you"] = near
@@ -383,11 +393,14 @@ def hero_card(snap: Snapshot, store: GameStateStore, kb: "Knowledge | None",
     game's mode and the enemies known so far: '' before the hero has been studied."""
     if kb is None or not snap.hero_id:
         return ""
-    from ..knowledge import cards
+    from ..knowledge import cards, lane_coach
 
     try:
-        return cards.prompt_block(snap.hero_id, store.memory.get("role"), getattr(kb, "bracket", 0), mode,
-                                  _enemy_names(store.memory.get("lineup"), snap.team), kb.cache_dir)
+        block = cards.prompt_block(snap.hero_id, store.memory.get("role"), getattr(kb, "bracket", 0), mode,
+                                   _enemy_names(store.memory.get("lineup"), snap.team), kb.cache_dir)
+        if snap.clock <= lane_coach.LANE_END and (lesson := lane_coach.current(snap, kb)) and lesson.lane:
+            block = "Observed lane. " + lesson.evidence(kb, snap, prompt=True) + "\n" + block
+        return block
     except Exception as exc:  # (a damaged card file must never cost the coach its look)
         print(f"[doty] couldn't read the hero card: {exc!r}")
         return ""

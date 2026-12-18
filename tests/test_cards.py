@@ -302,7 +302,7 @@ def test_study_builds_cards_and_resumes_where_it_stopped(tmp_path):
     second = make_study(tmp_path, http).run([1])
     assert second["built"] == [1] and second["stopped"] == ""
     total = len(http.urls)
-    assert total == 15  # nothing asked twice: 11 shared answers, 4 for the hero
+    assert total == 16  # nothing asked twice: 12 shared answers (including pro lanes), 4 for the hero
     c = cards.load(1, tmp_path)
     assert c["patch"] == "9.99b" and c["basis"]["pro_games"] == 152 and not c["basis"]["blended"]
     # A current card isn't studied again, and no request goes out.

@@ -7,4 +7,4 @@ Data flows one way:
         -> coach.llm (Claude, streamed, async)   -> AdviceBus
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

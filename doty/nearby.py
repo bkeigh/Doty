@@ -49,6 +49,7 @@ class Nearby:
     allies: tuple[Seen, ...]  # living allies with a current position, nearest first (the player not among them)
     enemies: tuple[Seen, ...]  # enemy heroes on the minimap now, nearest first
     allies_listed: int  # allied heroes in the list at all, dead ones too
+    reliable: bool = True  # no hero had an unreadable vision or position field
 
     def allies_within(self, radius: float = WITH_YOU) -> list[Seen]:
         return [a for a in self.allies if a.distance <= radius]
@@ -99,6 +100,7 @@ def _read(snap: "Snapshot") -> Nearby | None:
     allies: dict[str, Seen] = {}
     enemies: dict[str, Seen] = {}
     listed: set[str] = set()
+    reliable = True
     for key, unit in sorted(minimap.items(), key=lambda kv: _order(kv[0])):
         if not isinstance(unit, dict):
             continue
@@ -113,11 +115,16 @@ def _read(snap: "Snapshot") -> Nearby | None:
             book = enemies
         else:
             continue  # a plain circle before the game, or the icon and the team number disagree
-        if not unit.get("visionrange"):
+        vision = unit.get("visionrange")
+        if type(vision) not in (int, float) or not math.isfinite(vision) or vision < 0:
+            reliable = False
+            continue
+        if not vision:
             continue  # dead, or a marker left where it went into the fog
         try:
             pos = (int(unit["xpos"]), int(unit["ypos"]))
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
+            reliable = False
             continue
         seen = Seen(npc, pos, round(math.dist(me, pos)))
         if book is allies:
@@ -128,7 +135,7 @@ def _read(snap: "Snapshot") -> Nearby | None:
         return None  # (allies are always listed: without one, the list isn't telling us anything)
     by_distance = lambda s: s.distance  # noqa: E731
     return Nearby(tuple(sorted(allies.values(), key=by_distance)), tuple(sorted(enemies.values(), key=by_distance)),
-                  len(listed))
+                  len(listed), reliable)
 
 
 def _order(key: str) -> int:

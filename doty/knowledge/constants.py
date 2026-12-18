@@ -46,8 +46,10 @@ DISPEL_WORDS = {"Yes": "any", "Strong Dispels Only": "strong only", "No": "none"
 SKILLS_TTL_S = 7 * 24 * 3600
 # The most common ability taken at each upgrade, in pro matches on this patch.
 SKILL_SQL = ("SELECT u.lvl, u.ab, count(*) n FROM player_matches pm JOIN match_patch mp USING (match_id) "
+             "JOIN matches m USING (match_id) "
              "CROSS JOIN LATERAL unnest(pm.ability_upgrades_arr) WITH ORDINALITY u(ab,lvl) "
-             "WHERE pm.hero_id={hero_id} AND mp.patch='{patch}' AND u.lvl <= 25 GROUP BY 1,2 ORDER BY 1,3 DESC")
+             "WHERE pm.hero_id={hero_id} AND mp.patch='{patch}' AND m.game_mode IN (1,2,22) "
+             "AND u.lvl <= 25 GROUP BY 1,2 ORDER BY 1,3 DESC")
 # Items worth buying against particular enemies, whatever the hero's usual build (see the coach prompt).
 COUNTER_ITEMS = {
     "black_king_bar", "monkey_king_bar", "bloodthorn", "orchid", "spirit_vessel", "urn_of_shadows",
@@ -205,6 +207,7 @@ class Knowledge:
         # at them, and once the role is known the build is the one players of that role finish.
         self.bracket = 0
         self.role = None
+        self.lane_lesson = None  # learned only from repeated, visible lane opponents
         self.patch_notes: dict[int, list[str]] = {}  # hero id -> this patch's changes, newest first
         self._patch_notes_asked = False
         self.skill_rows: dict[int, list[dict[str, Any]]] = {}  # hero id -> explorer rows (lvl, ab, n)
@@ -592,6 +595,16 @@ class Knowledge:
         King Bar against Juggernaut and Bristleback), and one counter item the plan lacks, with a case on hard data
         well clear of the bar (`counter_offers`), comes after the phase's core (see `item_case`)."""
         popular = self._popular_plan(hero_npc, clock)
+        lesson = self.lane_lesson
+        if (lesson and not self.mode.turbo and clock <= 1200 and lesson.lane.get("item")
+                and (self.heroes.get(hero_npc) or {}).get("id") == lesson.hero):
+            # A validated lane pick may move up within the role plan. Never
+            # replace boots, a held component, or the player's explicit plan.
+            item = "item_" + lesson.lane["item"]["key"]
+            if item in popular and not self._boots_upgrade(item):
+                popular = [i for i in popular if i != item]
+                index = next((n for n, i in enumerate(popular) if not self._boots_upgrade(i)), len(popular))
+                popular.insert(index, item)
         custom = self.custom_plan.get(hero_npc)
         # The coach's plan is three or four items: once they're bought (or passed on), the build goes on with
         # what the hero's players buy, instead of running out.
@@ -1038,6 +1051,17 @@ class Knowledge:
         """The ability to level next, following the pro order this patch from where the player is now
         (an early detour doesn't throw it off)."""
         have = {a.name: a.level for a in snap.abilities if not a.is_talent_or_attr}
+        lesson = self.lane_lesson
+        if (lesson and lesson.hero == snap.hero_id and not self.mode.turbo
+                and (pick := lesson.lane.get("skill")) and snap.level == pick["point"]
+                and self.unspent_points(snap) == 1):
+            # Only a currently spendable basic point. Never rewrite points
+            # already spent, an innate or an ultimate based on popularity.
+            for a in snap.abilities:
+                if (a.name == pick["key"] and not a.ultimate and not a.is_talent_or_attr
+                        and not self.ability_info.get(a.name, {}).get("innate")
+                        and a.level < min(4, (snap.level + 1) // 2)):
+                    return a.name
         need: Counter = Counter()
         for ab in self.skill_order(snap.hero_id):
             if ab not in have:
@@ -1189,6 +1213,10 @@ class Knowledge:
         """Game second by which half of this hero's players have finished `item` (OpenDota buckets:
         7:30, 10, 12, 15, 20, 25 and 30+ minutes). None without enough games. The data is from normal
         games; in Turbo the time is given on Turbo's clock (about half)."""
+        lesson = self.lane_lesson
+        if (lesson and lesson.hero == hero_id and not self.mode.turbo and self.mode.source in ("setting", "match")
+                and (timing := lesson.lane.get("time")) and item == "item_" + timing["key"]):
+            return timing["by"]
         rows = sorted(self.item_timings.get((hero_id, item), []), key=lambda r: int(r.get("time") or 0))
         total = sum(int(r.get("games") or 0) for r in rows)
         if total < min_games:

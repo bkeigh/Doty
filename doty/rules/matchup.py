@@ -13,7 +13,7 @@ from typing import Iterable
 from .. import nearby
 from ..advice import Advice, Priority
 from ..knowledge import mode as game_mode
-from ..knowledge import threats
+from ..knowledge import tactics, threats
 from ..lineup import SIDES, other
 from .base import Rule, RuleContext, mmss
 
@@ -140,20 +140,14 @@ def _threat_why(card) -> str:
     return f"{card.hero}: " + "; ".join(parts) + "." if parts else ""
 
 
-# Spoken word for word, so the local voice makes them ahead of time (listed in rules.FIXED_LINES).
-PICKOFF_LINES = {
-    2: "Two enemies dead. Push a tower.",
-    3: "Three enemies dead. Take an objective.",
-    4: "Four enemies dead. Take an objective.",
-    5: "All five dead. Push with your wave.",
-}
 TEAM_DOWN_LINE = "Your team is down. Back off."
 
 
-def push_window(snap, dead: dict) -> bool:
-    """A two-hero lead on the top bar is only useful when the player can actually join the push."""
+def push_window(snap, dead: dict, mem: dict) -> bool:
+    """A defensive warning can only yield to a supported push."""
     team = (snap.team or "").lower()
-    return team in SIDES and nearby.push_advantage(snap, len(dead.get(other(team), ())), len(dead.get(team, ())))
+    play = tactics.exit_play(snap, len(dead.get(other(team), ())), len(dead.get(team, ())), mem)
+    return bool(play and play.kind in ("tower", "roshan"))
 
 
 class PickOff(Rule):
@@ -161,20 +155,35 @@ class PickOff(Rule):
     and back off in enemy territory if the advantage goes the other way."""
 
     id = "pick_off"
-    FRESH_S = 3.0  # the reading must be this recent
+    FRESH_S = tactics.FRESH_S
     MIN_CLOCK = 300  # in the first minutes a death or two doesn't open the map
     DEEP = 1000  # world units past the river (x + y), as the prepared calls' enemy_side
     CLOSE_S = 5.0  # fewer dead for this long ends the moment
 
-    def _still_open(self, store, match: str, count: int) -> bool:
-        """The voice queue can span a buyback, a respawn or the player dying."""
-        s = store.current
-        screen = store.memory.get("screen") or {}
-        dead = screen.get("dead") or {}
-        return (s is not None and s.match_id == match and screen.get("match") == match
-                and time.monotonic() - screen.get("t", -1e9) <= self.FRESH_S
-                and s.in_game and not s.paused and not store.in_fight()
-                and len(dead.get(other(s.team.lower()), ())) == count and push_window(s, dead))
+    def _guard(self, ctx, play: tactics.Play | None):
+        """Re-evaluate the original decision on the latest snapshot. Check the
+        actual portraits too: a buyback and a new death can leave counts unchanged.
+        """
+        store, mem, team, clock = ctx.store, ctx.mem, ctx.snap.team.lower(), ctx.snap.clock
+        generation = store.generation
+
+        original = tactics.portraits(mem)
+
+        def check() -> bool:
+            s = store.current
+            if (not s or store.generation != generation or not s.in_game or s.paused or not s.alive
+                    or s.team.lower() != team or not 0 <= s.clock - clock <= 4 or tactics.portraits(mem) != original):
+                return False
+            counts = tactics.fresh_counts(s, mem)
+            if not counts:
+                return False
+            if play is None:
+                pos = s.position
+                depth = sum(pos) * (1 if team == "radiant" else -1) if pos else 0
+                return counts[1] - counts[0] >= 2 and depth > self.DEEP
+            return not store.fight_active and tactics.exit_play(s, *counts, mem) == play
+
+        return check
 
     @classmethod
     def _moment(cls, mem: dict, name: str, now_open: bool) -> bool:
@@ -197,7 +206,7 @@ class PickOff(Rule):
         s, mem = ctx.snap, ctx.mem
         screen = mem.get("screen")
         team = (s.team or "").lower()
-        if (not screen or not s.alive or s.clock < self.MIN_CLOCK or team not in SIDES
+        if (not screen or not s.alive or s.paused or s.clock < self.MIN_CLOCK or team not in SIDES
                 or screen.get("match") != s.match_id or time.monotonic() - screen.get("t", -1e9) > self.FRESH_S):
             # No reading to go on (you're dead, or the bar isn't readable): a moment open from before ends
             # after a while, so the next pick-off after you respawn is called.
@@ -211,19 +220,33 @@ class PickOff(Rule):
         since = screen.get("since") or {}
         deaths = {(h, since.get(h)) for h in dead.get(other(team), [])}
         called: set = mem.setdefault("pickoff_called", set())
-        can_push = push_window(s, dead) and not ctx.store.in_fight()
-        if self._moment(mem, "pickoff_open", can_push) and not deaths <= called:
+        window = nearby.push_advantage(s, enemies, allies) and not ctx.store.in_fight()
+        if self._moment(mem, "pickoff_open", window) and not deaths <= called:
+            play = tactics.exit_play(s, enemies, allies, mem)
+            if play is None:
+                mem.pop("pickoff_open", None)
+                return
             called |= deaths
-            line = PICKOFF_LINES[min(enemies, 5)]
-            yield Advice(f"{5 - allies}v{5 - enemies} · {line.split('. ', 1)[1]}",
-                         Priority.HIGH, "objectives", key=f"pickoff@{s.clock}", speech=line,
-                         why=f"{enemies} enemies and {allies} allies are down. Push with creeps before they return.",
-                         stale_s=4, recheck=lambda: self._still_open(ctx.store, s.match_id, enemies))
+            # A fresh advantage after another death is not permission to
+            # repeat a reset, wave or ward reminder. Survival warnings win.
+            secondary = play.kind not in ("tower", "roshan")
+            if (secondary and (s.clock - mem.get("exit_reminder_at", -100) < 90
+                               or (play.kind == "reset" and mem.get("gank_risk_armed")))):
+                return
+            if secondary:
+                mem["exit_reminder_at"] = s.clock
+            tactics.record_play(mem, s, play)
+            yield Advice(f"{5 - allies}v{5 - enemies} · {play.line}",
+                         Priority.NORMAL if secondary else Priority.HIGH, "objectives",
+                         key=f"pickoff@{s.clock}", speech=play.line,
+                         why=f"{enemies} enemies and {allies} allies are down. {play.why}", ttl_s=4,
+                         stale_s=4, recheck=self._guard(ctx, play), check_at_output=True)
         pos = s.position
         deep = pos is not None and ((pos[0] + pos[1]) if team == "radiant" else -(pos[0] + pos[1])) > self.DEEP
         if self._moment(mem, "team_down_open", allies - enemies >= 2 and deep):
             yield Advice(f"{allies} of your team are dead and you're on their side: back off", Priority.HIGH,
-                         "survival", key=f"team_down@{s.clock}", speech=TEAM_DOWN_LINE, ask="retreat")
+                         "survival", key=f"team_down@{s.clock}", speech=TEAM_DOWN_LINE, ask="retreat",
+                         stale_s=4, recheck=self._guard(ctx, None), check_at_output=True)
 
 
 def rules() -> list[Rule]:

@@ -840,6 +840,10 @@ class CoachPage(QWidget):
         self.recap_practice.setStyleSheet("font-size: 10.5pt;")
         self.recap_practice.hide()
         detail.addWidget(self.recap_practice)
+        self.recap_tactics = label("", wrap=True)
+        self.recap_tactics.setTextFormat(Qt.PlainText)
+        self.recap_tactics.hide()
+        detail.addWidget(self.recap_tactics)
         self.recap_plan = label("", wrap=True)  # how the match plan went: its milestones, made or missed
         self.recap_plan.setTextFormat(Qt.RichText)
         self.recap_plan.setStyleSheet("font-size: 10.5pt;")
@@ -1194,6 +1198,11 @@ class CoachPage(QWidget):
         practice = getattr(rv, "practice", None) if rv is not None else None
         self.recap_practice.setVisible(bool(practice))
         self.recap_practice.setText(self.practice_html(practice) if practice else "")
+        from ..knowledge import tactics
+
+        summary = tactics.review_lines(getattr(rv, "tactics", {}) or {})
+        self.recap_tactics.setVisible(bool(summary))
+        self.recap_tactics.setText("\n".join(summary))
         plan = getattr(rv, "plan", None) if rv is not None else None
         plan_html = self.plan_html(plan) if plan else ""
         self.recap_plan.setVisible(bool(plan_html))
@@ -1225,6 +1234,8 @@ class CoachPage(QWidget):
             why = "; ".join(CAUSE_TEXT.get(c, c) for c in d.causes if c != "after_warning") or "no clear cause"
             warned = next((s for s in reversed(d.said) if s.get("text")), None)
             extra = f' · Doty had said "{_html(warned["text"])}"' if warned else ""
+            if lesson := getattr(d, "lesson", ""):
+                why, extra = lesson, ""
             link = (f'&nbsp;&nbsp;<a href="death:{i}" style="color:{theme.BRAND}; text-decoration:none">Why?</a>'
                     if ask else "")
             rows.append(f'<div style="margin-bottom:7px"><span style="color:{theme.RED}; font-weight:700">'
@@ -1232,7 +1243,8 @@ class CoachPage(QWidget):
         if len(deaths) > 6:
             rows.append(f'<div style="color:{theme.MUTED}">and {len(deaths) - 6} more</div>')
         self.recap_deaths.setText("".join(rows))
-        self.recap_detail.setVisible(bool(lines or practice or plan_html or follow_html or focus or pace or deaths))
+        self.recap_detail.setVisible(bool(lines or practice or summary or plan_html or follow_html
+                                          or focus or pace or deaths))
         self.recap_ask.setVisible(rv is not None and self._coach_ok)
 
     @staticmethod

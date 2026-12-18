@@ -1,6 +1,6 @@
 [project]
 name = "doty"
-version = "0.2.0"
+version = "0.3.0"
 description = "Doty: a real-time Dota 2 coach that watches your game through Valve's Game State Integration."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -45,6 +45,8 @@ build-backend = "setuptools.build_meta"
 include = ["doty*"]
 
 [tool.setuptools.package-data]
+"doty.knowledge" = ["pro_lanes.json"]
+"doty" = ["locales/*.json"]
 "doty.ui" = ["assets/*", "assets/fonts/*"]  # the emblem (SVG), the .ico and the Barlow fonts (SIL OFL)
 
 [tool.pytest.ini_options]

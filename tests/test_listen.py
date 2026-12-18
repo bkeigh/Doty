@@ -128,6 +128,20 @@ def test_question_flows_to_coach_with_screenshot():
     assert vi.transcriber.prompts == ["Juggernaut"]
 
 
+@pytest.mark.parametrize("question", [
+    "How is my practice going?", "Did the reminders help?", "What do pros do in this lane?",
+    "Why did I die?", "How do I set up for the next rune?", "Did we convert the last fight?",
+])
+def test_local_answers_skip_screenshot_wait(question):
+    from types import SimpleNamespace
+
+    vi, _, coach, _ = make_vi(question)
+    coach.store = SimpleNamespace(memory={"last_death": {"clock": 50}},
+                                  current=SimpleNamespace(in_game=True, custom_game=False, clock=55))
+    _hold(vi, 1.5)
+    assert coach.questions == [(question, None)]
+
+
 def test_short_press_is_ignored():
     vi, rec, coach, _ = make_vi()
     _hold(vi, 0.1)

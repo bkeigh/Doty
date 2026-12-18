@@ -16,6 +16,7 @@ from ..advice import Advice, Priority
 from ..i18n import tr
 from ..knowledge import focus as lib
 from ..knowledge import mode as game_mode
+from ..knowledge import training
 from .base import Rule, RuleContext, mmss
 from .economy import spendable
 
@@ -61,6 +62,18 @@ class Focus(Rule):
         if not s.in_game or s.clock < CHOOSE_FROM:
             return
         mode = game_mode.of(mem).key
+        run = mem.get("training")
+        if training.current(run):
+            run["level"] = ctx.level
+            training.observe(run, mem, s.clock)
+            if training.current(run) and run["assigned"]:
+                yield from self._training(ctx, run)
+                return
+            if training.current(run) and (run["mode"] == mode or game_mode.of(mem).source == "default"):
+                return  # wait for lane evidence before setting a goal
+        if (mem.get("focus_plan") or {}).get("training"):
+            mem.update(focus="", focus_plan={})
+            return
         old_mode = (mem.get("focus_plan") or {}).get("mode", mode)
         if "focus" not in mem or (not mem.get("focus_said") and old_mode != mode):
             if s.clock > SAY_AT[1]:
@@ -83,6 +96,19 @@ class Focus(Rule):
             yield from self._death_check(ctx, plan)
         elif plan["key"] == "key_item":
             yield from self._item_check(ctx, plan)
+
+    def _training(self, ctx: RuleContext, run: dict) -> Iterable[Advice]:
+        if training.phase(run) != 1 or lib.TOPICS[run["key"]].switch in ctx.topics_off:
+            return
+        for at in training.SLOTS:
+            key = f"training_{at}"
+            if run.get(key) or not training.can_prompt(ctx.store, run, at):
+                continue
+            run[key] = True
+            run["offers"] += 1
+            cue = training.instruction(run)
+            yield Advice(cue, Priority.NORMAL, "focus", key=key, hold_s=2, stale_s=2,
+                         check_at_output=True, recheck=lambda at=at: training.can_prompt(ctx.store, run, at))
 
     # choosing --------------------------------------------------------------------------------------------------
     def _choose(self, ctx: RuleContext) -> None:

@@ -478,7 +478,9 @@ def live_goal(plan: dict[str, Any], snap: "Snapshot", mode: str, role: Any, skip
             deaths = counter(snap, "deaths")
             if deaths is None or deaths > target:
                 return ""
-            return f"{title} (at most {target:g}, now {deaths}). Check the minimap before stepping up."
+            cue = ("At half health, pick an exit before trading again." if plan.get("cue") == "trade"
+                   else "Check the minimap before stepping up.")
+            return f"{title} (at most {target:g}, now {deaths}). {cue}"
         lh = counter(snap, "last_hits")
         if lh is not None:
             if lh >= target:

@@ -90,6 +90,32 @@ def run(report: str | None = None) -> int:
 
     app = QApplication.instance() or QApplication([])
 
+    @check("coaching data and practice")
+    def _():
+        from . import decisions
+        from .knowledge import games, pro_lanes, tactics, training
+        from .ui.training_card import TrainingCard
+
+        # Frozen Python imports can succeed even when a required data file was left out.
+        sample = json.loads(pro_lanes.BUNDLED.read_text(encoding="utf-8"))
+        assert sample["lanes"] and sample["games"] > 0
+        assert not decisions.choose([], 300) and not tactics.review_lines({})
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            listing = {"patches": [{"patch_number": sample["patch"], "patch_timestamp": sample["start"]}]}
+            (root / "patchnoteslist.json").write_text(json.dumps(listing), encoding="utf-8")
+            assert pro_lanes.load(root) == sample
+            book = root / "games.json"
+            card = TrainingCard(book, root)
+            try:
+                card.refresh()
+                card.action.click()
+                card.start.click()
+                assert training.next_game(games.load(book), sample["patch"])["slot"] == 0
+            finally:
+                card.close()
+        return f"{sample['patch']}, {sample['games']} pro games, {len(sample['lanes'])} lanes, practice ready"
+
     @check("brand (emblem, display font, splash)")
     def _():
         from PySide6.QtGui import QImage

@@ -193,6 +193,35 @@ class GameStartCard(Rule):
         yield Advice(" · ".join(parts), Priority.INFO, "plan", key="game_start", ttl_s=20.0, speak=False)
 
 
+class ProLaneLesson(Rule):
+    """Once in a calm lane. For a point already spent, teach only how to use the spell."""
+
+    id = "pro_lane"
+
+    def evaluate(self, ctx: RuleContext) -> Iterable[Advice]:
+        from ..knowledge import lane_coach
+
+        s, kb = ctx.snap, ctx.kb
+        if (ctx.mem.get("pro_lane_shown") or "skills" in ctx.topics_off or not s.alive
+                or s.paused or s.hp_pct < .65 or s.clock > lane_coach.LANE_END):
+            return
+        lesson = lane_coach.current(s, kb)
+        if not lesson or ctx.store.in_fight():
+            return
+        last = ctx.mem.get("lane_sightings", {}).get("last", {}).get((kb.role.lane, lesson.foe))
+        if last is None or s.clock - last > 20:
+            return
+        pick = lesson.skill
+        future = pick and (s.level < pick["point"] or
+                           (s.level == pick["point"] and kb.unspent_points(s) and kb.next_skill(s) == pick["key"]))
+        text = lesson.card(kb) if future else lesson.practice(kb, s)
+        if not text:
+            return
+        ctx.mem["pro_lane_shown"] = True
+        yield Advice(text, Priority.INFO, "plan", key=self.id, speak=False,
+                     ttl_s=8, why=lesson.evidence(kb, s))
+
+
 class ItemPace(Rule):
     """While there's still time to act: the next core item usually lands by a time, and you're short."""
 
@@ -279,4 +308,5 @@ class LaningTips(Rule):
 
 
 def rules() -> list[Rule]:
-    return [UnspentSkillPoint(), PowerSpike(), FarmCheck(), GameStartCard(), ItemPace(), LaningTips(), Basics()]
+    return [UnspentSkillPoint(), PowerSpike(), FarmCheck(), GameStartCard(), ProLaneLesson(),
+            ItemPace(), LaningTips(), Basics()]

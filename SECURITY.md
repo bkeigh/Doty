@@ -42,6 +42,7 @@ Doty has no key of its own and the installer contains none. The AI coach uses **
 | Goes to | What | When |
 |---|---|---|
 | The AI you chose (Anthropic, OpenAI, Google, OpenRouter; or nobody, with a local Ollama model) | A screenshot of the game, a summary of the game state (with public statistics about your hero, what the enemy heroes' spells do, this game's practice focus and its target, and this game's match plan), your question, and your instructions to the coach if you wrote any. With "Remember your games" on, also a few lines about your own past games: how many you won lately, your record on this hero and against the heroes in this game, and your commonest ways of dying per game (no match id, account id or name) | When the coach looks, and when you ask. The match plan is written by a request of its own (the same summary, no screenshot) at the start and a handful of times a game; Settings > AI coach > "Keep a match plan" turns it off. "Why?" about a coach tip that Doty can't explain from its own data also asks the AI. Saving your instructions in Settings also sends them once, to turn them into settings |
+| The AI you chose | Coaching context can include a timed observation before a death, a suggested alternative, an objective opportunity and aggregate lane comparisons. With history enabled it can also include patterns from earlier games. | Along with the game summary above |
 | ElevenLabs | The words Doty is about to say | Only if you set an ElevenLabs key |
 | OpenDota | Requests for public hero statistics (about heroes, never players) | Start-up, the Heroes pages, and the background study (below) |
 | OpenDota | Your own account id, to read your public profile and recent matches (`/players/<id>` and `/players/<id>/recentMatches`). The id comes from your own game data, or you type it in | The Profile page. And, while Game mode is Automatic (Settings > Alerts > Game mode, the default), a request for your recent matches when Doty is coaching and first sees your account in the game data, to tell whether you usually play Turbo: once per account each time Doty starts (a copy less than five minutes old is used instead), asked again every 3 minutes only if OpenDota had no answer. Never for the demo. Set Game mode to Normal or Turbo and it isn't made |
@@ -55,7 +56,8 @@ Doty has no key of its own and the installer contains none. The AI coach uses **
 timings, pace by rank and matchups players have on this patch) from public statistics, so the coach knows a hero
 before you play it. It asks OpenDota for hero-level numbers only: per hero, its benchmarks, its item timings,
 and two queries over public matches (pro matches of this patch, and the last few days of public ranked and Turbo
-matches), plus the shared tables above. Each request names a hero, never a player: nothing about you is sent.
+matches), plus the shared tables above. One daily [lane study](docs/PRO_LANES.md) queries parsed pro
+matches across heroes. These study queries contain no player or account identifier from your game.
 The heroes of your current match and your most-played heroes (read from the recent matches Doty already saved
 for the Profile page or the game-mode lookup above, not fetched for this) are studied first, so the order of the requests follows them. It
 makes one request at a time, a few every 20 to 90 seconds, at most 1,200 a day, and stops for half an hour when
@@ -82,7 +84,12 @@ Your voice is transcribed on your PC. Nothing else is sent anywhere.
   deaths soon after one you didn't; from your public OpenDota history (above), the same first few numbers for the games Doty didn't
   watch. No match id, account id or name: a game is known by a salted hash of its match id, and the salt is only
   in that file. The coach reads it to describe your habits to the AI (above); nothing else sends it anywhere.
-  "Delete records" removes it.
+  A summary may include a cue category from the eight seconds before a death, objective setup
+  and confirmed outcomes. Saved reviews can include the corresponding timeline and alternative.
+  If you start practice, the games file stores the plan, random run identifier, phase, patch,
+  role and counts of reminders offered, audio starts and interruptions. Ending a plan leaves past
+  entries in the file. "Delete records" removes the games file including the plan. Saved reviews
+  are managed separately.
 - Downloaded tables, statistics and the hero cards the study builds: `%LOCALAPPDATA%\Doty\cache`.
 - A ChatGPT sign-in, if you use one: `%LOCALAPPDATA%\Doty\auth\chatgpt.json`.
 - A record of each match (on unless you turn it off): `%LOCALAPPDATA%\Doty\records`. See below.
@@ -141,14 +148,13 @@ publisher, or it is deleted without being run.
    ```
 
    The result must match the contents of that file.
-2. **Signature.** Check the release notes for the signing status. Doty 0.2.0 ships unsigned.
+2. **Signature.** Check the release notes for the signing status.
    Windows may show an unknown publisher warning. Verify the file and its build provenance before installing.
 3. **Source.** The code is all here, under the GPL. `docs/RELEASING.md` describes how the installer is
    built from it.
-4. **Where it was built.** Releases 0.1.0, 0.1.1 and 0.2.0 were built locally. The 0.2.0 installer
-   was built from a clean archive of [commit a41d5a4](https://github.com/bkeigh/Doty/tree/a41d5a4c3a672b86fefc3bd77b02322e0f1615a4).
-   Its checksum can confirm that the downloaded bytes match the published file. It has no GitHub
-   build attestation. For future releases that explicitly include an attestation, use the GitHub CLI.
+4. **Where it was built.** Check the release notes for the build method. Local builds have no
+   GitHub build attestation. A checksum confirms that a download matches the published file.
+   For releases that explicitly include an attestation, use the GitHub CLI.
 
    ```
    gh attestation verify DotySetup-<version>.exe --repo bkeigh/Doty

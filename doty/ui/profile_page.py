@@ -31,6 +31,7 @@ from .art import enabled as art_enabled
 from .brand import cut_path, paint_panel
 from .motion import Shimmer, fade_in
 from .stats_pages import StatsService
+from .training_card import TrainingCard
 from .visuals import HeroPortrait
 from .widgets import ArtBanner, Card, Tag, button, icon_label, label, set_button
 
@@ -1317,6 +1318,7 @@ class ProgressCard(Card):
         self.book = history.Book()
         self._rows = None
         self.board = progress.Board("", "")
+        self.training_active = False
         head = QHBoxLayout()
         head.addWidget(label(tr("Your progress").upper(), "section"))
         head.addStretch()
@@ -1373,6 +1375,10 @@ class ProgressCard(Card):
         if index >= 0:
             self._show(progress.scoreboard(self._rows, *self.choice.currentData().split("/")))
 
+    def set_training(self, active: bool) -> None:
+        self.training_active = active
+        self.drill.setVisible(not active and self.board.drill is not None)
+
     def _show(self, board: progress.Board) -> None:
         self.board = board
         self.setVisible(bool(board.total))
@@ -1405,7 +1411,7 @@ class ProgressCard(Card):
                 lines.append(f"{tr('Previous')} {metric.prior:g}{suffix} · {prior}")
             detail.setText("\n".join(lines))
             detail.setStyleSheet(f"color: {color}; font-size: 9.5pt;")
-        self.drill.setVisible(board.drill is not None)
+        self.drill.setVisible(not self.training_active and board.drill is not None)
         if board.drill:
             n = board.drill.target
             if board.drill.key == "deaths10":
@@ -1492,6 +1498,9 @@ class ProfilePage(QWidget):
         self.col.setSpacing(14)
         self.progress = ProgressCard()
         self.col.addWidget(self.progress)
+        self.training = TrainingCard()
+        self.training.changed.connect(self.progress.set_training)
+        self.col.addWidget(self.training)
         self._row.addWidget(self.column, 0, Qt.AlignTop)
         self._row.addStretch(1)
         self.scroll.setWidget(inner)
@@ -1612,6 +1621,7 @@ class ProfilePage(QWidget):
         super().showEvent(event)
         self._fit()
         self.progress.refresh(self.ctl.cfg.record.games)
+        self.training.refresh(self.ctl.cfg.record.games)
         self.svc.ensure_loaded()
         acc = parse_account(self.account.text())
         if acc and acc != self._shown:
@@ -1621,6 +1631,7 @@ class ProfilePage(QWidget):
 
     def load(self) -> None:
         self.progress.refresh(self.ctl.cfg.record.games)
+        self.training.refresh(self.ctl.cfg.record.games)
         acc = parse_account(self.account.text())
         if not acc:
             self._shown = 0

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .. import nearby
-from . import mapgeo, mapinfo, mode, timings
+from . import mapgeo, mode, tactics, timings
 
 if TYPE_CHECKING:
     from ..config import RulesConfig
@@ -117,8 +117,10 @@ def timeline(snap: Snapshot, mem: dict, rules: RulesConfig, *, strip: bool = Fal
                 "wisdom": 4, "bounty": 5, "rosh_end": 6, "lotus": 7}
     # If the shrine cue wins over a simultaneous rune, it must still make sense when the second
     # label is elided. Never put "Hold for 3s" under a lone power-rune heading.
-    if strip and any(e.key == "wisdom" and _shrine_setup(snap, e.at - clock) for e in out):
-        priority["wisdom"] = 2
+    if strip:
+        for event in out:
+            if event.key in ("wisdom", "bounty", "lotus", "rosh_end") and tactics.setup(snap, role, event.key, event.at):
+                priority[event.key] = 2
     return sorted(out, key=lambda e: (e.at, priority.get(e.key, 8)))
 
 
@@ -153,26 +155,24 @@ def can_set_up(snap: Snapshot) -> bool:
             and not any(snap.hero(flag, False) for flag in ("stunned", "hexed", "rooted", "channeling")))
 
 
-def _shrine_setup(snap: Snapshot, left: int) -> bool:
-    # At 14:00 a power rune and both shrines coincide. Show the shrine mechanic only in that area.
-    if not -NOW_S <= left <= 30 or not can_set_up(snap):
-        return False
-    radius = min(3000, 300 + max(0, left) * 250)
-    for side in ("radiant", "dire"):
-        shrine = mapgeo.PLACES[f"wisdom_rune_{side}"]
-        if math.dist(snap.position, shrine) <= radius:
-            near = nearby.read(snap)
-            return not near or not any(math.dist(e.pos, shrine) <= 300 for e in near.enemies)
-    return False
-
-
 def can_check_pit(snap: Snapshot) -> bool:
-    """A nearby objective can be checked without suggesting a cross-map rotation."""
-    pit = "roshan_top" if snap.clock < timings.ROSHAN_ROAMS_FROM or timings.is_day(snap.clock) else "roshan_bottom"
-    return can_set_up(snap) and math.dist(snap.position, mapgeo.PLACES[pit]) <= nearby.CLOSE
+    """Never send a player alone into an unseen pit."""
+    near = nearby.read(snap)
+    place = mapgeo.PLACES[tactics.pit(snap.clock)]
+    return bool(near and can_set_up(snap) and math.dist(snap.position, place) <= nearby.WITH_YOU
+                and any(math.dist(a.pos, place) <= nearby.WITH_YOU for a in near.allies_within())
+                and not near.enemies_within() and not any(math.dist(e.pos, place) <= nearby.CLOSE for e in near.enemies))
 
 
-def cue(group: list[Objective], snap: Snapshot, role) -> str:
+def job(group: list[Objective], snap: Snapshot, role) -> tactics.Setup | None:
+    """Only the leading objective may borrow the single instruction under a timer."""
+    if not group:
+        return None
+    event = group[0]
+    return tactics.setup(snap, role, event.key, event.at)
+
+
+def cue(group: list[Objective], snap: Snapshot, role, mem: dict | None = None) -> str:
     """One extra glance buys a location or a setup cue. Never guess the random side or order a blind rotation."""
     keys = {e.key for e in group}
     at = group[0].at
@@ -181,22 +181,12 @@ def cue(group: list[Objective], snap: Snapshot, role) -> str:
         return "Back out before it fades" if snap.alive and 0 < left <= 30 else ""
     if "tormentor" in keys:
         return "Bottom right" if timings.is_day(at) else "Top left"
+    if (mem is None or tactics.allow_setup(snap, mem)) and (action := job(group, snap, role)):
+        return action.cue
     if "rosh_open" in keys:
         return "Top pit" if at < timings.ROSHAN_ROAMS_FROM or timings.is_day(at) else "Bottom pit"
-    if "wisdom" in keys and _shrine_setup(snap, left):
-        return "Hold for 3s"
     if keys & {"water", "power"}:
-        if (role and 10 <= left <= 25 and can_set_up(snap)
-                and math.dist(snap.position, mapgeo.PLACES["mid_lane"]) <= 3200
-                and mapinfo.band(snap.position) == "mid"
-                and (mapinfo.depth(snap.position, snap.team) or 0) <= mapinfo.RIVER):
-            if role.support:
-                return "Cover one side for mid"
-            if role.lane == "mid":
-                return "Push mid first"
         return "Both river spots" if "water" in keys else "One river spot"
     if "bounty" in keys:
         return "River and jungle" if at == 0 else "Jungle"
-    if "rosh_end" in keys and left <= 30 and can_check_pit(snap):
-        return "Check the pit"
     return ""

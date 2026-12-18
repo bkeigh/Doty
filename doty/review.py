@@ -5,9 +5,9 @@ second, and the lines Doty itself said. `MatchRecorder` keeps a small record of 
 minute, when your big items arrived, and a close look at every death), and when the match ends it turns
 that into a `Review`, saved as one JSON file per match so the app can show it later.
 
-The death causes are simple heuristics, not a replay analysis: Doty can't see the enemies, only you. So
-they are worded as "likely" and only fire on clear signs (HP under a third for seconds before dying, no
-TP scroll, deep on the enemy's side, a warning shortly before, a big pile of unspent gold).
+Each observed death can include a short sequence of the player's own HP, controls,
+cooldowns and visible minimap counts. The lesson quotes one earlier decision.
+The older death tags remain heuristics for finding patterns across games.
 """
 
 from __future__ import annotations
@@ -21,12 +21,14 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import decisions
 from .advice import Advice, Priority
 from .config import LOG_DIR
 from .knowledge.constants import NOT_BUILD_TARGETS, Knowledge
 from .rules.base import mmss
 from . import follow as follow_lib
 from .knowledge import focus as focus_lib
+from .knowledge import training
 from .knowledge import mode as game_mode
 from .state import DEMO_MATCH, POST_GAME, GameStateStore, HistoryPoint, Snapshot, allies_near
 from .rules.economy import spendable
@@ -91,6 +93,16 @@ class Death:
     # Living allies within a few seconds' walk in the last seconds alive, the most there were (None: not known)
     allies_near: int | None = None
     buyback_reserved: int = 0
+    timeline: list[decisions.Frame] = field(default_factory=list)
+
+    @property
+    def decision(self) -> decisions.Decision | None:
+        return decisions.choose(self.timeline, self.clock)
+
+    @property
+    def lesson(self) -> str:
+        cue = self.decision
+        return cue.text if cue else ""
 
     @property
     def unspent_gold(self) -> int:
@@ -103,6 +115,7 @@ class Death:
         if d.get("position") is not None:
             d["position"] = tuple(d["position"])
         d["hp_trace"] = [tuple(p) for p in d.get("hp_trace") or []]
+        d["timeline"] = [decisions.Frame(**_known(decisions.Frame, p)) for p in d.get("timeline") or []]
         return cls(**d)
 
 
@@ -142,6 +155,7 @@ class Review:
     practice: dict[str, Any] = field(default_factory=dict)
     # An unfinished review carries the agreed goal across a settings restart.
     practice_plan: dict[str, Any] = field(default_factory=dict)
+    training: dict[str, Any] = field(default_factory=dict)
     # The match plan (coach/match_plan.py) as the game ended: {"revisions", "win", "milestones": [{"kind", "var",
     # "value", "by", "label", "state", "at"}]}, each milestone once with how it ended; {} when there was none.
     plan: dict[str, Any] = field(default_factory=dict)
@@ -157,6 +171,7 @@ class Review:
     saved_at: float = 0.0
     mode: str = "normal"  # "normal" | "turbo" (knowledge/mode.py): the timings above are on that mode's clock
     demo: bool = False  # Doty's scripted demo, not a game you played: nothing learns about you from it
+    tactics: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -398,7 +413,9 @@ class MatchRecorder:
         self._point_since: int | None = None  # clock a skill point started waiting
         self._point_clock: int | None = None  # the last clock counted
         self._role: Any = None
+        self._tactics: dict[str, Any] = {}
         self._focus: dict[str, Any] = {}  # store.memory["focus_plan"]: this game's focus, set at the horn
+        self._training: dict[str, Any] = {}
         self._plan: dict[str, Any] = {}  # store.memory["match_plan_summary"]: the match plan and its milestones
         self._enemies: list[int] = []  # the enemy heroes' ids, from the confirmed lineup
         self._minutes: list[dict[str, int]] = []
@@ -462,6 +479,9 @@ class MatchRecorder:
         elif store is not None:
             self._mode = game_mode.of(store.memory).key
         if snap.game_state == POST_GAME:
+            from .knowledge import tactics
+
+            tactics.results(snap, self._tactics)
             self._note_end(snap)
             self._finish(ended=True)
             return
@@ -469,8 +489,30 @@ class MatchRecorder:
             return
         if not self._saw_game:
             self._start(snap)
+            if self.remember_games and not (snap.is_demo or snap.custom_game) and self._recorded_from <= 60:
+                from .knowledge import cards, games
+
+                book = games.load(self.games_book)
+                if training.valid(book.get("training")) and (self._training or snap.clock <= 60):
+                    patch, released = cards.current_patch(getattr(self.kb, "cache_dir", None))
+                    self._training = training.next_game(book, patch if released else "", self._training)
+                    if self._training and store is not None:
+                        store.memory["training"] = self._training
+                        training.restore(self._training, store.memory)
+                else:
+                    self._training = {}
+            else:
+                self._training = {}
+            if self._focus.get("training") and not self._training:
+                self._focus = {}
             if self._focus and store is not None and "focus" not in store.memory:
                 store.memory.update(focus=self._focus["key"], focus_plan=self._focus, focus_said=True)
+        if store is not None and not self._custom_game:
+            from .knowledge import tactics
+
+            self._tactics = store.memory.setdefault("tactics", self._tactics)
+            tactics.track_position(snap, self._tactics)
+            tactics.results(snap, self._tactics)
         if snap.hero("health") is not None:
             self._history.append(HistoryPoint(snap.received_t, snap.clock, snap.hp_pct, snap.gold, snap.alive,
                                               allies_near=allies_near(snap)))
@@ -535,6 +577,8 @@ class MatchRecorder:
             return  # another game with the same id (another hero, or a clock that started over)
         self._recorded_from = min(self._recorded_from, old.recorded_from)
         self._deaths = list(old.deaths)
+        if isinstance(old.tactics, dict):
+            self._tactics = old.tactics
         self._items = list(old.items)
         self._bought = list(old.bought)
         self._purchases = list(old.purchases)
@@ -544,6 +588,8 @@ class MatchRecorder:
         self._unspent_s = old.unspent_point_s or 0
         if old.practice_plan.get("key") in focus_lib.TOPICS:
             self._focus = old.practice_plan
+        if self.remember_games and training.valid(old.training):
+            self._training = old.training
         self._follow.done = [dict(c) for c in old.calls if isinstance(c, dict)]
         self._duration = max(self._duration, old.duration)
 
@@ -600,6 +646,8 @@ class MatchRecorder:
             gold_lost=gold_lost,
             items=[self._item_label(it.name) for it in before.inventory + before.backpack],
             said=[dict(line) for line in self._said if snap.clock - SAID_WINDOW_S <= line["clock"] <= snap.clock],
+            timeline=(store.decisions.before(snap.clock)
+                      if self.remember_games and store is not None and not self._custom_game else []),
         )
         near = [p.allies_near for p in points if p.allies_near >= 0]
         death.allies_near = max(near) if near else None
@@ -725,7 +773,7 @@ class MatchRecorder:
                     results.pop(needs_all_deaths, None)
             history = focus.add_game(focus.entry_for(review, results, key, ctx["level"], self._role),
                                      self.focus_history)
-            if plan and "deaths10" in results:
+            if plan and not plan.get("training") and "deaths10" in results:
                 choice = focus.choose(history, ctx["level"], self._role, review.mode, plan.get("topics_off", ()))
                 if choice and choice.key == "deaths10":
                     from .rules.focus import next_lane_drill
@@ -768,9 +816,11 @@ class MatchRecorder:
             purchases=list(self._purchases),
             unspent_point_s=self._unspent_s if self._points_seen else None,
             practice_plan=dict(self._focus) if not self._ended and self._clock >= 0 else {},
+            training=training.save_state(self._training, self._ended) if self.remember_games else {},
             role=focus_lib.role_group(self._role),
             plan={**self._plan, "milestones": [dict(m) for m in self._plan.get("milestones") or []]},
             enemies=list(self._enemies),
+            tactics={k: [dict(row) for row in rows] for k, rows in self._tactics.items()},
             calls=self._follow.judged(),
             deaths=list(self._deaths),
             minutes=list(self._minutes),
@@ -865,6 +915,8 @@ def latest_review(dir: Path | None = None, demos: bool = False) -> Review | None
 
 def _death_line(d: Death) -> str:
     bits = [f"{mmss(d.clock)}, level {d.level}"]
+    if d.lesson:
+        bits.append(d.lesson)
     if d.causes:
         bits.append("; ".join(CAUSE_TEXT[c] for c in d.causes if c in CAUSE_TEXT))
     if d.low_hp_s and "low_hp_fight" not in d.causes:
@@ -879,13 +931,13 @@ def _death_line(d: Death) -> str:
 
 
 def death_prompt(review: Review, index: int) -> str:
-    """A question about one death in the review, for the coach: what happened and what would have saved it."""
+    """Discuss one earlier decision. An item in the backpack is not evidence of an available escape."""
     d = review.deaths[index]
     items = ", ".join(d.items) if d.items else "unknown"
     return (f"About my death at {mmss(d.clock)} as {review.hero_name or 'my hero'} (this match): "
-            f"{_death_line(d)}. My items: {items}. In two or three short sentences: what most likely killed me, "
-            "and the one thing I should have done differently (a position, an item to press, a TP, or not being "
-            "there).")
+            f"{_death_line(d)}. My items including backpack: {items}. In two short sentences explain one "
+            "observed cue before I died, cite its game time and suggest one alternative. If the evidence is "
+            "missing, say so. Don't guess the killer or assume an item was usable.")
 
 
 def review_prompt(review: Review) -> str:
@@ -904,6 +956,12 @@ def review_prompt(review: Review) -> str:
         lines.append(f"Doty only saw the game from {mmss(r.recorded_from)} on.")
     if r.role:
         lines.append(f"Role: {r.role}.")
+    if r.tactics:
+        from .knowledge import tactics
+
+        observed = tactics.review_lines(r.tactics)
+        if observed:
+            lines += [tactics.REVIEW_NOTE, *observed]
     if r.lh_10 is not None:
         farm = f"Last hits at 10:00: {r.lh_10}" + (f" (denies {r.dn_10})" if r.dn_10 is not None else "")
         if r.benchmark_lh_per_min and r.role != "support" and r.mode != "turbo":
@@ -931,7 +989,5 @@ def review_prompt(review: Review) -> str:
                   for c, died in calls["costly"][:5]]
     if r.focus:
         lines.append("Doty's own reading, from simple rules: " + " ".join(r.focus))
-    lines.append("Write three short coaching points for this player, most important first: one plain sentence "
-                 "each, with something concrete to practise next game. Use only this data, and say \"likely\" "
-                 "where a cause is a guess.")
+    lines.append(decisions.REVIEW_GUIDANCE)
     return "\n".join(lines)

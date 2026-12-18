@@ -254,7 +254,10 @@ class Voice:
         self.device = ""  # Kokoro: "GPU" or "CPU"
         self.problem = ""
         # (text, cut off what's playing, deadline: monotonic time after which it's not worth starting, or None)
-        self._q: queue.Queue[tuple[str, bool, float | None] | None] = queue.Queue()
+        self._q: queue.Queue[tuple | None] = queue.Queue()
+        self.on_output = None  # (advice, cut_in) when audio actually reaches the output backend
+        self._playing: Advice | None = None
+        self._cut_in = False
         self._start_deadline: float | None = None  # voice thread only, including engine fallbacks
         self.dropped_late = 0  # lines dropped because they'd have started too late
         self._critical_t = -1e9  # when a critical line was last asked for
@@ -345,22 +348,24 @@ class Voice:
         # A prepared call cuts in over coach tips and timers, but waits its (short) turn behind "Back off,
         # low HP": its deadline drops it if that takes too long.
         cut_in = adv.cut_in and time.monotonic() - self._critical_t > self.CRITICAL_HOLD_S
-        self.say(adv.spoken, interrupt=(critical or cut_in) and not self.calm, stale_s=adv.stale_s)
+        self.say(adv.spoken, interrupt=(critical or cut_in) and not self.calm, stale_s=adv.stale_s, advice=adv)
 
-    def say(self, text: str, interrupt: bool = False, stale_s: float | None = None) -> None:
+    def say(self, text: str, interrupt: bool = False, stale_s: float | None = None, *,
+            advice: Advice | None = None) -> None:
         """Queue a line. `stale_s`: drop it if it can't start playing within that many seconds. An interrupting
         line cuts off what's playing and drops what's queued about a moment (lines with a deadline); the rest
         of an answer you asked for still comes, after it."""
         if self._thread and not self.muted:
+            cut_in = interrupt and not self.idle()
             kept = self._drop_queued(keep_unhurried=True) if interrupt else []
-            self._put((text, interrupt, None if stale_s is None else time.monotonic() + stale_s))
+            self._put((text, interrupt, None if stale_s is None else time.monotonic() + stale_s, advice, cut_in))
             for item in kept:
                 self._put(item)
 
     def idle(self) -> bool:
         return self._pending == 0 and (self._player is None or self._player.pending_s == 0)
 
-    def _put(self, item: tuple[str, bool, float | None]) -> None:
+    def _put(self, item: tuple) -> None:
         with self._pending_lock:
             self._pending += 1
         self._q.put(item)
@@ -391,7 +396,7 @@ class Voice:
                 elif item is not WAKE:
                     dropped += 1
                     if keep_unhurried and item[0] and item[2] is None:
-                        kept.append((item[0], False, None))
+                        kept.append((item[0], False, None, item[3] if len(item) > 3 else None, False))
         except queue.Empty:
             pass
         self._done(dropped)
@@ -438,7 +443,8 @@ class Voice:
                     break
                 if item is WAKE:
                     continue  # new lines to prepare: the loop above makes them while nothing is queued
-                text, interrupt, deadline = item
+                text, interrupt, deadline = item[:3]
+                self._playing, self._cut_in = item[3:] if len(item) == 5 else (None, False)
                 try:
                     if interrupt or not text:
                         self._hush.clear()
@@ -456,6 +462,7 @@ class Voice:
                     print(f"[doty] voice error: {exc!r}")
                 finally:
                     self._start_deadline = None
+                    self._playing = None
                     self._done()
         finally:
             self.ready.set()
@@ -598,7 +605,18 @@ class Voice:
         if self._too_late(self._start_deadline):
             self.dropped_late += 1
             return False
+        if self._playing and self._playing.check_at_output and self._playing.recheck:
+            try:
+                return self._playing.recheck()
+            except Exception:
+                return False
         return True
+
+    def _started(self, t0: float) -> None:
+        self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
+        advice, self._playing = self._playing, None
+        if advice is not None and self.on_output:
+            self.on_output(advice, self._cut_in)
 
     def _speak(self, text: str, interrupt: bool) -> None:
         t0 = time.perf_counter()
@@ -628,7 +646,7 @@ class Voice:
         if not self._can_start_audio():
             return
         self._sapi.speak(text, purge=interrupt)
-        self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
+        self._started(t0)
         # Until it's done, unless a line cuts in: SAPI keeps its own queue, so moving on early would put the
         # next line behind this one, past the deadline check (which only sees audio Doty's player holds).
         self._sapi.wait(self._hush.is_set)
@@ -645,8 +663,9 @@ class Voice:
                 if not got:
                     if not self._can_start_audio():
                         return None
-                    self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
                 self._player.write(chunk, volume)
+                if chunk and not got:
+                    self._started(t0)
                 got += chunk
         finally:
             close = getattr(chunks, "close", None)
@@ -665,7 +684,7 @@ class Voice:
         if not self._can_start_audio():
             return True  # consumed without playback, don't synthesize it again
         self._player.write(pcm, self.cfg.volume / 100.0)
-        self.last_speak_ms = (time.perf_counter() - t0) * 1000.0
+        self._started(t0)
         return True
 
     def _speak_eleven(self, text: str, t0: float) -> None:

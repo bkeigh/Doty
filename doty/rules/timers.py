@@ -11,7 +11,7 @@ from typing import Callable, Iterable
 from .. import i18n
 from ..advice import Advice, Priority
 from ..knowledge import mode as game_mode
-from ..knowledge import objectives, timings
+from ..knowledge import objectives, tactics, timings
 from ..knowledge.timings import Spawn
 from .base import Rule, RuleContext, mmss
 
@@ -21,7 +21,8 @@ COUNTDOWN_STALE_S = 1.25  # a spoken number is already wrong after the normal ei
 MIN_SPEECH_S = 3  # at one or two seconds, a countdown would finish after the spawn
 
 
-def _still_current(ctx: RuleContext, *, aegis: bool = False) -> Callable[[], bool]:
+def _still_current(ctx: RuleContext, *, aegis: bool = False, job: tactics.Setup | None = None,
+                   roshan: int | None = None) -> Callable[[], bool]:
     """A number held for speech is only valid on the game second that produced it."""
     store, clock = ctx.store, ctx.snap.clock
     generation = store.generation
@@ -32,10 +33,37 @@ def _still_current(ctx: RuleContext, *, aegis: bool = False) -> Callable[[], boo
         now = store.current
         return (now is not None and store.generation == generation and now.in_game and not now.paused
                 and now.clock == clock and game_mode.of(store.memory).turbo == turbo
+                and (roshan is None or store.memory.get("roshan_killed_clock") == roshan)
+                and (job is None or (not store.fight_active and tactics.allow_setup(now, store.memory)
+                     and tactics.setup(now, store.memory.get("role"), job.kind, job.at) == job))
                 and (not aegis or (store.memory.get("aegis_clock") == pickup and now.has_items_section
                                    and any(i.name == "item_aegis" for i in now.inventory))))
 
     return check
+
+
+def _setup(ctx: RuleContext) -> tactics.Setup | None:
+    """Mirror the live strip even with the overlay hidden. Pick one actionable
+    deadline and include its job in the existing warning, never a second alert.
+    """
+    snap, mem = ctx.snap, ctx.mem
+    mem.pop("setup_job", None)
+    if (not snap.has_hero or not snap.alive or not snap.raw.get("minimap")
+            or ctx.store.fight_active or not tactics.allow_setup(snap, mem)):
+        return None
+    events = objectives.timeline(snap, mem, ctx.cfg, strip=True)
+    for group in objectives.select(events, snap.clock, False):
+        if action := objectives.job(group, snap, mem.get("role")):
+            tactics.remember_setup(mem, snap, action)
+            mem["setup_job"] = (snap.clock, action)
+            return action
+    return None
+
+
+def _voice_job(action: tactics.Setup | None, when: int, clock: int, keys: set[str]) -> tactics.Setup | None:
+    if action and action.at == when and action.kind in keys and 10 <= when - clock <= tactics.SETUP_S:
+        return action
+    return None
 
 
 def joined(labels: list[str]) -> str:
@@ -118,6 +146,7 @@ class SpawnTimer(Rule):
         if not s.in_game or s.paused:
             return
         spawns = self.spawns if self.spawns is not None else timings.spawns(game_mode.of(ctx.mem).turbo)
+        action = _setup(ctx) if self.spawns is None else None
         for sp in spawns:
             if sp.key not in ("stack", "tormentor") or (sp.toggle and not getattr(ctx.cfg, sp.toggle, True)):
                 continue
@@ -141,10 +170,14 @@ class SpawnTimer(Rule):
         for t, group in _groups(spawns, ctx.cfg, s.clock):
             secs, name = t - s.clock, _group_name(group)
             spoken = _countdown(name, secs)
+            work = _voice_job(action, t, s.clock, {sp.key for sp in group})
+            if work:
+                spoken += ". " + i18n.tr(work.cue)
             yield Advice(f"{name} in {secs}s ({mmss(t)})" if i18n.language() == "en" else spoken,
                          Priority(min(sp.priority for sp in group)), "timer",
                          key="+".join(f"{sp.key}@{t}" for sp in group), speech=spoken, ttl_s=secs,
-                         speak=secs >= MIN_SPEECH_S, recheck=_still_current(ctx),
+                         speak=secs >= MIN_SPEECH_S, recheck=_still_current(ctx, job=work),
+                         why=work.why if work else "", check_at_output=bool(work),
                          timer_label=f"{name} · {mmss(t)}", stale_s=min(secs, COUNTDOWN_STALE_S))
 
 
@@ -169,16 +202,25 @@ class RoshanAegis(Rule):
                 label = i18n.tr("Roshan window opens")
                 speech = (f"Roshan can spawn in {lo - s.clock}" if i18n.language() == "en"
                           else _countdown(label, lo - s.clock))
+                work = _voice_job(_setup(ctx), lo, s.clock, {"rosh_open"})
+                if work:
+                    speech += ". " + i18n.tr(work.cue)
                 yield Advice(f"Roshan window opens at {mmss(lo)}", Priority.NORMAL, "timer",
                              key=f"rosh_lo@{killed}", speech=speech,
-                             speak=lo - s.clock >= MIN_SPEECH_S, ttl_s=lo - s.clock, recheck=_still_current(ctx),
+                             speak=lo - s.clock >= MIN_SPEECH_S, ttl_s=lo - s.clock,
+                             recheck=_still_current(ctx, job=work, roshan=killed), why=work.why if work else "",
+                             check_at_output=bool(work),
                              stale_s=min(lo - s.clock, COUNTDOWN_STALE_S),
                              timer_label=f"{label} · {mmss(lo)}")
             if hi <= s.clock < hi + 5:
-                if objectives.can_check_pit(s):
+                if objectives.can_check_pit(s) and not ctx.store.fight_active and tactics.allow_setup(s, mem):
+                    generation = ctx.store.generation
                     yield Advice("Check the pit", Priority.NORMAL, "timer", key=f"rosh_hi@{killed}",
-                                 speech="Check the pit", recheck=lambda: (
+                                 speech="Check the pit", check_at_output=True, recheck=lambda: (
                                      ctx.store.current is not None and ctx.store.current.in_game
+                                     and ctx.store.generation == generation and hi <= ctx.store.current.clock < hi + 5
+                                     and not ctx.store.fight_active
+                                     and tactics.allow_setup(ctx.store.current, mem)
                                      and mem.get("roshan_killed_clock") == killed
                                      and objectives.can_check_pit(ctx.store.current)))
                 else:

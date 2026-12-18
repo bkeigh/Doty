@@ -285,12 +285,10 @@ def test_get_out_is_said_once_a_fight_and_only_when_you_can_act_on_it():
     assert burst(saved, 10.0) == []
 
 
-def test_crossing_the_river_is_fine_while_two_of_them_are_dead():
+def test_two_dead_without_visible_backup_or_an_escape_no_longer_suppresses_a_warning():
     store = GameStateStore()
     _feed(store, 1.0, pos=(2500, 1500), tp=False)
     store.memory["screen"] = {"t": time.monotonic(), "match": "7", "dead": {"radiant": [], "dire": ["a", "b"]}}
-    assert list(GankRisk().evaluate(_ctx(store))) == []
-    store.memory["screen"]["dead"]["dire"] = ["a"]
     assert [a.spoken for a in GankRisk().evaluate(_ctx(store))] == ["Head back, no TP ready"]
 
 

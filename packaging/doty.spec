@@ -12,6 +12,7 @@ BUILD = os.path.join(SPECPATH, "build")
 
 datas = [(ASSETS, "doty/ui/assets")]  # icon + splash art (Higgsfield) and the .ico
 datas += [(os.path.join(ROOT, "doty", "locales"), "doty/locales")]  # the app's translations
+datas += [(os.path.join(ROOT, "doty", "knowledge", "pro_lanes.json"), "doty/knowledge")]
 datas += collect_data_files("faster_whisper")  # the Silero voice-activity model
 # Kokoro's text-to-phonemes: eSpeak NG's DLL and data (GPLv3; see docs/RELEASING.md). Only the
 # English dictionary is kept (the others are ~17 MB). The Kokoro model is downloaded at first use.

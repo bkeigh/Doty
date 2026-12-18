@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
+from . import decisions
+
 IN_PROGRESS = "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"
 DEMO_MATCH = "doty-sim"  # the scripted demo's match ids start with this
 PRE_GAME = "DOTA_GAMERULES_STATE_PRE_GAME"
@@ -297,6 +299,8 @@ class Snapshot:
     def ready_items(self) -> frozenset[str]:
         """Items you could use right now: in your inventory (or the TP and neutral slots), off cooldown
         and castable. Backpack and stash items can't be used."""
+        if not self.alive or any(self.hero(flag) for flag in decisions.HARD_CONTROL):
+            return frozenset()  # can_cast may stay true while the hero cannot act
         slots = self.inventory + [it for it in (self.teleport, self.neutral) if it]
         return frozenset(it.name for it in slots if it.can_cast and it.cooldown <= 0)
 
@@ -438,6 +442,7 @@ class GameStateStore:
         self.just_died = False  # this update is the one where you died (a real death, see _note_death)
         self.just_respawned = False  # this update is the one where you came back from a real death
         self._last_alive: Snapshot | None = None
+        self.decisions = decisions.Timeline()
         self.generation = 0  # goes up with every new match (reset), even when Dota repeats the match id
         self._played = False  # this match got past hero selection (so a new draft means a new match)
 
@@ -451,6 +456,7 @@ class GameStateStore:
             self._played = True
         self.previous, self.current = self.current, snap
         self.just_died = self.just_respawned = False
+        self.decisions.observe(snap)
         if snap.has_hero:
             self.history.append(HistoryPoint(snap.received_t, snap.clock, snap.hp_pct, snap.gold, snap.alive,
                                              disables(snap), allies_near(snap)))
@@ -492,6 +498,8 @@ class GameStateStore:
             self.just_died = True
             mem["last_death"] = {"clock": snap.clock,
                                  **death_summary(list(self.history), self._last_alive, snap.received_t)}
+            if cue := decisions.choose(self.decisions.before(snap.clock), snap.clock):
+                mem["last_death"]["decision"] = cue.text
 
     # An ultimate cast counts as a fight only if it's a fighting one: a long cooldown (Invoke and Rearm
     # come back in seconds), not cast from your base, and not one of these (farming, or cast across the map).
@@ -528,6 +536,7 @@ class GameStateStore:
         self._played = False
         self.previous = self.current = None
         self._last_alive = None
+        self.decisions = decisions.Timeline()
         self.just_died = self.just_respawned = False
         self.history.clear()
         self.memory.clear()
@@ -555,6 +564,12 @@ class GameStateStore:
     FIGHT_DROP = 0.10  # HP lost (fraction of max) within FIGHT_WINDOW_S that means "you're in a fight"
     FIGHT_WINDOW_S = 3.0
     FIGHT_LINGER_S = 5.0  # and for this long after the last such drop
+
+    @property
+    def fight_active(self) -> bool:
+        """Read the last fight decision without traversing mutable history from the voice thread."""
+        s = self.current
+        return bool(s and s.alive and s.received_t - self.memory.get("fight_t", -1e9) < self.FIGHT_LINGER_S)
 
     def in_fight(self) -> bool:
         """Taking real damage right now, or did in the last few seconds. Advice that took seconds to

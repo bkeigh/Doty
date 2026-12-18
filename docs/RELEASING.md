@@ -23,6 +23,7 @@ About 3 minutes. It:
 2. **Self-tests the bundle.** It runs `Doty.exe --selftest` with no window, and the build stops if
    anything is missing. It checks:
    - settings location, bundled art and the Qt image plugins;
+   - the bundled pro lane report, offline loading and practice setup;
    - that the window builds and the engine starts and stops;
    - a verified TLS handshake;
    - audio output, the Windows voice, shortcut creation, speech recognition and screen capture.

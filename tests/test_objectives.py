@@ -20,6 +20,7 @@ from .test_listen import _hold, make_vi
 from .test_live_overlay import _doty, _overlay, _pump, qapp  # noqa: F401
 from .test_nearby import _minimap, _u
 from .test_rules import _ctx, _hero_snap
+from .test_tactics import lane_view
 
 
 def test_the_horn_and_simultaneous_runes_never_remove_the_follow_up(tmp_path, monkeypatch):
@@ -43,6 +44,7 @@ def test_side_lane_gets_lotus_and_a_nearby_support_gets_a_different_job_from_mid
     snap = _feed(store, 1, clock=165, pos=(7200, -4550))
     assert doty._hud(snap)["timers"][0] == (15, ["Lotus pools"])
     snap = _feed(store, 2, clock=345, pos=(100, 200))
+    snap = store.ingest({**snap.raw, "minimap": lane_view()}, 2)
     store.memory["role"] = roles.Role(2, "mid", True, True)
     assert doty._hud(snap)["cues"][0] == "Push mid first"
     store.memory["role"] = roles.Role(4, "off", False, True)
@@ -230,6 +232,12 @@ def test_losing_a_fight_cannot_trigger_a_push_and_a_retreat_at_once():
     assert not list(PickOff().evaluate(ctx))
     dead["radiant"] = []
     ctx.snap.raw["map"]["game_state"] = "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"
+    assert not list(PickOff().evaluate(ctx))  # no minimap, don't guess a call
+    ctx.snap.raw["minimap"] = lane_view()
+    ctx.snap.raw["hero"].update(xpos=0, ypos=0)
+    ctx.snap.raw["items"]["teleport0"] = {"name": "item_tpscroll", "can_cast": True}
+    ctx.snap = ctx.store.ingest(ctx.snap.raw)
+    ctx.mem["screen"] = {"t": time.monotonic(), "match": "", "dead": dead}
     line, = PickOff().evaluate(ctx)
     assert "5v3" in line.text and line.recheck()
     dead["dire"].pop()  # a buyback while the speech gate is holding the call
@@ -261,8 +269,11 @@ def test_shrine_setup_only_when_reachable_and_safe_even_on_shared_power_rune_tic
         ((1500, 1400), {}, "One river spot"),  # past the enemy mid tower
     ]:
         snap = _feed(store, 1, clock=825, pos=pos, extra=extra)
-        assert objectives.cue(group, snap, role) == expected
+        ally = _u("lich", "herocircle", 2, -7900, 1000)
+        snap = store.ingest({**snap.raw, "minimap": {**lane_view(), "shrine": ally}}, 1)
         events = objectives.timeline(snap, store.memory, RulesConfig(), strip=True)
+        group = [e for e in events if e.at == 840]
+        assert objectives.cue(group, snap, role) == expected
         assert events[0].key == ("wisdom" if expected == "Hold for 3s" else "power")
     snap = _feed(store, 1, clock=825, pos=(-7660, 1400))
     snap.raw["minimap"] = _minimap(_u("lich", "herocircle", 2, -7900, 1000),
@@ -278,6 +289,7 @@ def test_roshan_check_call_needs_a_nearby_healthy_hero_and_drops_if_hit():
         store.reset("7")
         store.memory["roshan_killed_clock"] = 600
         snap = _feed(store, 1, clock=1260, pos=pos)
+        snap = store.ingest({**snap.raw, "minimap": _minimap(_u("lich", "herocircle", 2, -3090, 2230))}, 1)
         line = next(a for a in engine.on_snapshot(snap) if a.key == "rosh_hi@600")
         assert line.speak == should_speak
         if should_speak:
@@ -319,6 +331,7 @@ def test_support_sees_setup_under_stack_and_shop_cards_clear_in_fights(qapp, mon
     o, ov = _overlay(monkeypatch)
     doty.overlay = o
     snap = _feed(doty.store, 1, clock=345, pos=(0, 0))
+    snap = doty.store.ingest({**snap.raw, "minimap": lane_view()}, 1)
     doty.store.memory["role"] = roles.Role(4, "off", False, True)
     drawn = []
     static = ov._static

@@ -15,7 +15,8 @@ off, and a request is never made twice while its answer is fresh):
   mode, results against every enemy hero and by game length.
 
 Shared once per run: dotaconstants (heroes, items, abilities), Valve's patch list and notes (the files
-Knowledge keeps), and how many public matches each rank plays (`RANK_SQL`). About 4 x 127 + 15 requests for
+Knowledge keeps), one daily sample of pro lanes and how many public matches each rank plays (`RANK_SQL`).
+About 4 x 127 + 16 requests for
 every hero: under OpenDota's 2,000 a day, at no more than REQUESTS_PER_MIN a minute.
 
 Polite by design: a minute and a day budget (`RateLimiter`), one request at a time, a growing wait after a
@@ -42,7 +43,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from ..config import CACHE_DIR
-from . import cards
+from . import cards, pro_lanes
 from .constants import CONSTANTS_BASE, OPENDOTA, PATCH_FEED
 
 STUDY_DIR = "study"
@@ -71,7 +72,7 @@ PRO_SQL = (
     "pm.lh_t, pm.gold_t, pm.xp_t, pm.last_hits, pm.gold_per_min, pm.xp_per_min, m.duration, "
     "((pm.player_slot < 128) = m.radiant_win) win, rank() OVER (PARTITION BY pm.match_id, pm.player_slot < 128 "
     "ORDER BY pm.gold_per_min DESC, pm.player_slot) farm FROM player_matches pm JOIN matches m USING (match_id) "
-    "WHERE pm.match_id IN (SELECT match_id FROM ms)), "
+    "WHERE m.game_mode IN (1,2,22) AND pm.match_id IN (SELECT match_id FROM ms)), "
     "h AS (SELECT *, CASE WHEN farm <= 3 THEN CASE lane_role WHEN 1 THEN 1 WHEN 2 THEN 2 ELSE 3 END "
     "ELSE CASE WHEN lane_role = 1 THEN 5 ELSE 4 END END pos FROM t WHERE hero_id={hero_id}), "
     "p AS (SELECT h.pos, h.win, h.match_id, h.player_slot, e->>'key' item, min((e->>'time')::int) tm "
@@ -210,7 +211,8 @@ class Study:
             return None
 
     def get(self, name: str, url: str, ttl: float = RAW_TTL_S, newer_than: float = 0,
-            valid: Callable[[Any], bool] = lambda d: d not in (None, [], {})) -> Any:
+            valid: Callable[[Any], bool] = lambda d: d not in (None, [], {}),
+            prepare: Callable[[Any], Any] | None = None) -> Any:
         """The answer for `url`, from the cache file `name` (under the cache folder) while fresh, else fetched
         through the rate limiter and saved. None when it can't be had now (a failure: waited on, then given up
         on for this hero). Raises Paused when the study should stop."""
@@ -228,6 +230,8 @@ class Study:
         self.calls += 1
         try:
             data = self.fetch(url)
+            if prepare is not None:
+                data = prepare(data)  # discard raw rows before caching a derived report
             ok = valid(data)
             why = "" if ok else "empty or error answer"
         except urllib.error.HTTPError as exc:
@@ -315,6 +319,24 @@ class Study:
         heroes = self.context()["heroes"]
         return sorted(int(k) for k in heroes if str(k).isdigit()) if isinstance(heroes, dict) else []
 
+    def lanes(self) -> dict | None:
+        """All positions share one query and validation run. Never blend a previous patch."""
+        ctx = self.context()
+        patch = ctx["patch"]
+        start = int(ctx.get("patch_ts") or 0)
+        if not start or not re.fullmatch(r"\d+\.\d+[a-z]?", patch):
+            return None
+        if not all(ctx.get(k) for k in ("heroes", "hero_abilities", "ability_ids", "items")):
+            return None
+        sql = pro_lanes.SQL.format(start=start, major=cards.major(patch))
+
+        def aggregate(answer):
+            rows = explorer_rows(answer)
+            return pro_lanes.build(rows, ctx, self.now()) if rows is not None else None
+
+        return self.get(pro_lanes.CACHE_FILE, _sql_url(sql), ttl=DAILY_TTL_S, newer_than=start,
+                        prepare=aggregate, valid=lambda model: isinstance(model, dict))
+
     # one hero ---------------------------------------------------------------------------------------------
     def hero(self, hero_id: int) -> dict | None:
         """Fetch what's missing for one hero and build its card (saved). None if something couldn't be had
@@ -373,6 +395,8 @@ class Study:
         start_calls = self.calls
         try:
             patch = self.context()["patch"]
+            if stop is None or not stop.is_set():
+                self.lanes()
             for hid in hero_ids:
                 if stop is not None and stop.is_set():
                     out["stopped"] = "stopped"
@@ -481,12 +505,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--force", action="store_true", help="build cards again even when current")
     ap.add_argument("--print", action="store_true", help="print each card's prompt block")
     ap.add_argument("--json", action="store_true", help="print each card's structured view")
+    ap.add_argument("--lanes", action="store_true", help="refresh just the shared pro lane report and print validation")
     ap.add_argument("--role", default=None, help="position 1-5, core or support (for --print)")
     ap.add_argument("--bracket", type=int, default=0, help="0 all ranks, 1 Herald ... 8 Immortal (for --print)")
     ap.add_argument("--mode", default="normal", choices=("normal", "turbo"))
     ap.add_argument("--enemies", default="", help="comma-separated enemy heroes (for --print)")
     args = ap.parse_args(argv)
     study = Study(args.cache)
+    if args.lanes:
+        try:
+            report = study.lanes()
+        except Paused as exc:
+            print(f"study paused: {exc.reason}")
+            return 1
+        if not report:
+            print("No current pro replay sample available.")
+            return 1
+        print(json.dumps({**report, "lanes": len(report["lanes"])}, indent=2))
+        return 0
     ids = study.hero_ids() if args.all or not args.heroes else _resolve(args.heroes, args.cache)
     if not ids:
         print("nothing to study (offline, or no heroes known yet)")

@@ -20,9 +20,13 @@
 ---
 
 **Doty is a free Dota 2 coach that sits next to your game and calls it.**
-Open **Profile → Your progress** after your first complete game with Doty. See your results, pick a drill
-and ask “Am I getting better?” The [training plan](docs/COACH_PLAN.md) explains how to practise and
-what Doty can measure.
+Open **Profile → Practice blocks → Set up** to train one habit over comparable games.
+Try “When to trade” and choose a limit for deaths by 10:00. Doty tracks how you do before,
+during and after the reminders. The [training guide](docs/COACH_PLAN.md) explains all five coaching features.
+
+Ask “Why did I die?”, “What do pros do in this lane?”, “How do I set up for the next rune?”,
+“Did we convert the last fight?” or “How is my practice going?” These English questions can
+use local evidence after transcription. A death review needs a death observed in the current match.
 
 ## What it says
 
@@ -55,7 +59,7 @@ Every card is colour-coded, so you know what it is before you read it.
 | **Windows 10 & 11** | **[Download DotySetup from Releases](https://github.com/bkeigh/Doty/releases/latest)** and run it. No admin prompt. |
 | <a id="linux"></a>**Linux** | Runs from source today (native Linux Dota 2, X11). A packaged build is on the way. |
 
-> **Windows says "protected your PC"?** The installer isn't code-signed yet. Click **More info**, then **Run anyway**. Each release ships a SHA-256 checksum if you want to check it. [SECURITY.md](SECURITY.md) lists what Doty does on your PC, what leaves it, and how to verify a download.
+> Windows can warn about an unsigned installer. Check the release notes for its origin and signing status. [SECURITY.md](SECURITY.md) explains how to verify the SHA-256 checksum and what data leaves your PC.
 
 ## Set up in a minute
 
@@ -270,8 +274,9 @@ usually lands). A gank warning when you cross the river with low HP or no TP, wo
 nudge while there's still time ("Shadow Blade usually lands by 25:00: you're 1,800 gold short"). For the
 first ten minutes, a laning gauge on the overlay: last hits a minute against a target for your hero. The
 enemy's usual power spikes on a card, with a heads-up shortly before the first few ("Juggernaut's Battle
-Fury usually lands by 15:00"). A push call needs a two-hero lead, enough health and no visible local
-disadvantage. If a buyback closes the window before the call plays, Doty drops it.
+Fury usually lands by 15:00"). After a fight, Doty checks for a reachable tower and allied wave,
+a supported Roshan attempt, a chance to ward or a reason to reset. If a buyback closes the window
+before the call plays, Doty drops it. See the [tactical checks](docs/TACTICS.md).
 
 **See the next play.** The live strip shows two upcoming moments. Read the match time next to the
 objective and the countdown on the right. Simultaneous runes share a row. Near mid, a healthy mid
@@ -533,9 +538,9 @@ After changing `[gsi]`, re-run `doty install` and restart Dota.
 | Economy | The next item part by part ("Buy Ogre Axe", then "Finish Black King Bar": parts you hold count), unspent gold (buyback kept from 30:00), items stuck in the stash, shop while dead |
 | Progression | Unspent skill point, level 6, last hits at 10 and 20 minutes vs players of your hero, role and rank and the rank above (from the hero's card; the hero's OpenDota median until the card is studied; not for supports, and quiet in Turbo) |
 | Live strip (overlay) | Countdowns to the next runes and objectives, and the item you're building with the gold still to pay and when you'll have it |
-| Matchup | The game plan (which lineup a long game favours, from public win rates by game length), the enemy's usual power spikes, "two of them are dead: push", and once all five enemies are known, their biggest threat to your hero and its answer, from their spells ("Lion's Hex hexes you; answer: Linken's Sphere") |
+| Matchup | Game plan by lineup and game length, usual enemy power spikes, threats to your hero and [lane lessons from pro replays](docs/PRO_LANES.md) |
 | Focus | One thing to practise this game, said at the horn with a target ("This game: 40 last hits by 10:00"), checked once or twice, graded in the recap with your trend |
-| Coach (Claude) | Lane plan at the horn, why you died (from your last seconds: HP, stuns, unused items), "what now?", 5-minute plan + build (with how your next item's win rate falls off the later it lands), answers to spoken questions, instant calls it prepares (back off when low, push when two are dead) |
+| Coach | Lane plan at the horn, death reviews with a timed alternative, spoken questions, a five-minute plan and build advice |
 
 Timings are for patch **7.42**. Update `doty/knowledge/timings.py` when Valve patches the map, and
 `GONE_ITEMS` in `doty/knowledge/constants.py` when Valve removes items.
@@ -572,9 +577,9 @@ are outside both measurements.
 section will say: free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
-- **How a release is made.** Doty 0.2.0 was built locally from a clean archive of the
-  [v0.2.0 tag](https://github.com/bkeigh/Doty/tree/v0.2.0). It is unsigned and has no GitHub
-  build attestation. See [SECURITY.md](SECURITY.md) for checksum verification. The
+- **How a release is made.** Each release describes its build and signing status. Local builds use
+  a clean archive of the release tag and have no GitHub build attestation.
+  See [SECURITY.md](SECURITY.md) for checksum verification. The
   [release workflow](.github/workflows/release.yml) supports GitHub-hosted builds and signing.
 - **Committers and reviewers:** [bkeigh](https://github.com/bkeigh)
 - **Approvers:** [bkeigh](https://github.com/bkeigh)

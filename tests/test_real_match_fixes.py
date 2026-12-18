@@ -129,8 +129,10 @@ def test_another_game_with_the_same_id_isnt_merged_into_the_review(tmp_path):
 
 
 def test_the_same_pick_off_isnt_called_twice_when_the_reading_drops_out():
+    from .test_tactics import payload
+
     store = GameStateStore()
-    snap = _snap(store, 1500, [])
+    snap = store.ingest(payload(clock=1500))
     mem = store.memory
     rule = PickOff()
 
@@ -139,14 +141,14 @@ def test_the_same_pick_off_isnt_called_twice_when_the_reading_drops_out():
                          "dead": {"dire": dead, "radiant": []}, "since": {h: 1490 for h in dead}}
         return [a.spoken for a in rule.evaluate(RuleContext(snap, None, store, RulesConfig(), None, []))]
 
-    assert reading(["lion", "lina"]) == ["Two enemies dead. Push a tower."]
+    assert reading(["lion", "lina"]) == ["Push with your creeps."]
     mem.update({"pickoff_open_below_t": -1e9})
     reading([], fresh=False)  # you died: no reading for a while, the moment closes
     assert reading(["lion", "lina"]) == []  # the same two deaths: not called again
     mem["screen"]["since"] = {}
     mem.update({"pickoff_open_below_t": -1e9})
     reading([], fresh=False)
-    assert reading(["lion", "zeus"]) == ["Two enemies dead. Push a tower."]  # a new death
+    assert reading(["lion", "zeus"]) == ["Push with your creeps."]  # a new death
 
 
 def test_a_dead_audio_device_doesnt_make_every_line_too_late():

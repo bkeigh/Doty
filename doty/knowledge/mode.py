@@ -131,8 +131,8 @@ def observe(snap, store, setting: str = "auto", usually: str | None = None) -> M
                 mem["mode_seen"] = seen  # (what a match showed once, it is: the rate only evens out later)
         if seen:
             mode = Mode(seen, "match")
-        elif usually in ("normal", "turbo"):
-            mode = Mode(usually, "history")
+        elif (usual_mode := usually or mem.get("resumed_mode")) in ("normal", "turbo"):
+            mode = Mode(usual_mode, "history")
         else:
             mode = NORMAL
     if mem.get("mode") != mode:

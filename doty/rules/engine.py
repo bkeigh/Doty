@@ -33,7 +33,7 @@ TOPIC_RULES = {
     "skills": frozenset({"skill_point", "power_spike"}),
     "farm": frozenset({"farm_check", "laning"}),
     "timers": frozenset({"spawn_timer", "roshan", "day_night"}),
-    "enemy": frozenset({"enemy_spikes", "game_plan", "pick_off", "threat_call"}),
+    "enemy": frozenset({"enemy_spikes", "game_plan", "pick_off", "threat_call", "pro_lane"}),
     "gold": frozenset({"unspent_gold", "stash_items", "buyback", "missing_tp"}),
     "deaths": frozenset({"death_watch"}),
 }

@@ -288,13 +288,14 @@ def test_pick_off_calls_once_per_moment_from_a_fresh_screen_reading():
     import time as _t
 
     from doty.rules.matchup import PickOff
+    from .test_tactics import payload
 
     rule = PickOff()
-    ctx = _ctx(_hero_snap(clock=900))
+    ctx = _ctx(Snapshot(payload(clock=900)))
     mem = ctx.store.memory
-    mem["screen"] = {"t": _t.monotonic(), "match": "", "dead": {"radiant": [], "dire": ["a", "b"]}}
+    mem["screen"] = {"t": _t.monotonic(), "match": "123", "dead": {"radiant": [], "dire": ["a", "b"]}}
     out = list(rule.evaluate(ctx))
-    assert [a.spoken for a in out] == ["Two enemies dead. Push a tower."]
+    assert [a.spoken for a in out] == ["Push with your creeps."]
     mem["screen"]["dead"]["dire"].append("c")
     assert list(rule.evaluate(ctx)) == []  # the same moment, one more down: not again
     mem["screen"]["dead"]["dire"] = ["a"]
@@ -306,7 +307,7 @@ def test_pick_off_calls_once_per_moment_from_a_fresh_screen_reading():
     mem["pickoff_open_below_t"] -= PickOff.CLOSE_S  # they've been back for a while...
     assert list(rule.evaluate(ctx)) == []
     mem["screen"]["dead"]["dire"] = ["a", "b", "c"]  # ...and the next fight's pick-off is called, seconds later
-    assert [a.spoken for a in rule.evaluate(ctx)] == ["Three enemies dead. Take an objective."]
+    assert [a.spoken for a in rule.evaluate(ctx)] == ["Push with your creeps."]
     mem["screen"]["t"] -= 10  # an old reading says nothing
     mem.pop("pickoff_open")
     assert list(rule.evaluate(ctx)) == []

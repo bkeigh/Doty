@@ -20,6 +20,9 @@ SOURCES = [*sorted((ROOT / "doty" / "ui").glob("*.py")), *sorted((ROOT / "doty" 
            ROOT / "doty" / "checks.py", ROOT / "doty" / "review.py", ROOT / "doty" / "hud.py",
            ROOT / "doty" / "knowledge" / "stats.py", ROOT / "doty" / "knowledge" / "profile.py",
            ROOT / "doty" / "knowledge" / "objectives.py",
+           ROOT / "doty" / "knowledge" / "tactics.py",
+           ROOT / "doty" / "knowledge" / "lane_coach.py",
+           ROOT / "doty" / "knowledge" / "training.py",
            ROOT / "doty" / "kokoro.py", ROOT / "doty" / "kitten.py", ROOT / "doty" / "coach" / "backends.py"]
 OUT = ROOT / "doty" / "locales" / "en.json"
 SKIP_CALLS = {"print", "getattr", "setattr", "hasattr", "setObjectName", "setProperty", "property", "get",
@@ -79,6 +82,22 @@ def extract() -> list[str]:
             found.add(ast.literal_eval(call.args[1]))
     for path in SOURCES:
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        # Explicit calls are complete messages even inside a formatted label. In tactics
+        # and lane_coach only the short call is localized. The evidence goes to the model.
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+                arg = {"tr": 0, "Setup": 2, "Play": 1}.get(name)
+                if arg is not None and len(node.args) > arg and isinstance(node.args[arg], ast.Constant):
+                    value = node.args[arg].value
+                    if isinstance(value, str) and _ui_text(value):
+                        found.add(value.strip())
+            if (path.name == "tactics.py" and isinstance(node, ast.Assign)
+                    and any(getattr(t, "id", "") == "cue" for t in node.targets)):
+                found.update(n.value for n in ast.walk(node.value)
+                             if isinstance(n, ast.Constant) and isinstance(n.value, str) and _ui_text(n.value))
+        if path.name in ("tactics.py", "lane_coach.py", "training.py"):
+            continue
         docs = _docstrings(tree)
         skip: set[int] = set(docs)
         for node in ast.walk(tree):

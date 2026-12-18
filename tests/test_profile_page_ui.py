@@ -38,6 +38,42 @@ PLAYER = {"profile": {"personaname": "Tester", "avatarfull": "https://avatars.st
           "rank_tier": 54}
 
 
+def test_practice_is_opt_in_narrow_and_scoped_to_the_book(qapp, tmp_path, monkeypatch):
+    from doty.knowledge import cards, games
+    from doty.ui.training_card import TrainingCard
+
+    path = tmp_path / "games.json"
+    monkeypatch.setattr(cards, "current_patch", lambda *_: ("7.42a", 1))
+    c = TrainingCard(path)
+    try:
+        c.setFixedWidth(350)
+        c.refresh()
+        assert not path.exists() and c.form.isHidden()
+        c.action.click()
+        c.queue.setCurrentIndex(c.queue.findData("turbo/support"))
+        assert c.habit.count() == 2 and c.habit.findData("lh10") == -1
+        c.habit.setCurrentIndex(c.habit.findData("trade"))
+        c.target.setCurrentIndex(2)
+        c.size.setCurrentIndex(1)
+        c.start.click()
+        qapp.processEvents()
+        p = games.load(path)["training"]
+        assert p["cue"] == "trade" and p["key"] == "deaths10"
+        assert (p["mode"], p["role"], p["size"], p["target"]) == ("turbo", "support", 5, 2)
+        assert c.form.isHidden() and not c.track.isHidden()
+        assert c.grid.rowCount() >= 3
+        c.setFixedWidth(960)
+        qapp.processEvents()
+        assert c.grid.itemAtPosition(0, 2).widget() == c.panels[2][0]
+        c.refresh(False)
+        assert c.isHidden() and not c._book
+        c.refresh(True)
+        c.action.click()
+        assert "training" not in games.load(path)
+    finally:
+        c.close()
+
+
 def test_without_an_account_it_shows_how_to_link_one(qapp, tmp_path):
     page = _page(tmp_path)
     assert page._view.kind == "link"

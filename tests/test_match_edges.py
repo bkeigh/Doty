@@ -212,19 +212,21 @@ def test_the_next_pick_off_is_called_after_you_respawn():
 
     from doty.rules.matchup import PickOff
 
-    from .test_rules import _ctx, _hero_snap
+    from doty.state import Snapshot
+    from .test_rules import _ctx
+    from .test_tactics import payload
 
     rule = PickOff()
-    ctx = _ctx(_hero_snap(clock=900))
+    ctx = _ctx(Snapshot(payload(clock=900)))
     mem = ctx.store.memory
-    mem["screen"] = {"t": _t.monotonic(), "match": "", "dead": {"radiant": [], "dire": ["a", "b"]}}
+    mem["screen"] = {"t": _t.monotonic(), "match": "123", "dead": {"radiant": [], "dire": ["a", "b"]}}
     assert len(list(rule.evaluate(ctx))) == 1
     mem["screen"]["t"] -= 10  # you died: no fresh reading for a while
     list(rule.evaluate(ctx))
     mem["pickoff_open_below_t"] -= PickOff.CLOSE_S
     list(rule.evaluate(ctx))
-    mem["screen"] = {"t": _t.monotonic(), "match": "", "dead": {"radiant": [], "dire": ["c", "d"]}}
-    assert [a.spoken for a in rule.evaluate(ctx)] == ["Two enemies dead. Push a tower."]
+    mem["screen"] = {"t": _t.monotonic(), "match": "123", "dead": {"radiant": [], "dire": ["c", "d"]}}
+    assert [a.spoken for a in rule.evaluate(ctx)] == ["Push with your creeps."]
 
 
 def test_toggles_and_farming_items_are_not_unused_saves():

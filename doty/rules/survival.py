@@ -107,8 +107,17 @@ class SaveItems(Rule):
         mem["save_call_t"] = now
         why = f"{lost:.0%} HP lost in 2 s" if hurt else "silenced"
         name = ctx.kb.item_name(item) if ctx.kb else item.removeprefix("item_").replace("_", " ").title()
+        store, generation = ctx.store, ctx.store.generation
+
+        def still_usable() -> bool:
+            now = store.current
+            return bool(now and generation == store.generation and now.in_game and not now.paused
+                        and (hurt or now.hero("silenced"))
+                        and save_call(now, silenced_fight=not hurt) == call)
+
         yield Advice(f"{name} is ready: use it ({why})", Priority.CRITICAL, "survival",
-                     key=f"save@{s.clock}", speech=line, ttl_s=4, ask=f"use:{item}")
+                     key=f"save@{s.clock}", speech=line, ttl_s=4, ask=f"use:{item}", stale_s=2,
+                     check_at_output=True, recheck=still_usable)
 
 
 # Heroes whose own spells spend their health in big steps (Burning Spears, Sunder, Sun Ray, Blast Off): a
@@ -231,7 +240,7 @@ class GankRisk(Rule):
         if screen.get("match") == s.match_id and time.monotonic() - screen.get("t", -1e9) <= 3.0:
             from .matchup import push_window
 
-            if push_window(s, screen.get("dead") or {}):
+            if push_window(s, screen.get("dead") or {}, ctx.mem):
                 return
         near = nearby.read(s)
         if near is not None and len(near.allies_within(nearby.WITH_YOU)) >= self.GROUP:
